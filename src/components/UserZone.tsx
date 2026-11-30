@@ -105,6 +105,7 @@ const UserZone = () => {
             {user?.isAdmin && (
               <>
                 <SectionTitle>Admin</SectionTitle>
+                <Entry href="/tableau-de-bord">Tableau de bord</Entry>
                 <Entry href="/plan-de-communication">Plan de communication</Entry>
                 <Entry href="/csv-export">Export des CSVs</Entry>
               </>
