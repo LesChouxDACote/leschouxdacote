@@ -4,13 +4,13 @@ import { badRequest } from "src/helpers-api"
 import { firestore, getObject, getToken, toMillis } from "src/helpers-api/firebase"
 import { getSlotEnd, getSlotKey, isProductActive } from "src/helpers/date"
 import type { BookingSlot } from "src/models/Booking"
-import {
-  DASHBOARD_TOP_SIZE,
-  type DashboardProducerFollows,
-  type DashboardProducerSlots,
-  type DashboardProduct,
-  type DashboardResponse,
-  type DashboardSlot,
+import type {
+  DashboardProducerFollows,
+  DashboardProducerSlots,
+  DashboardProduct,
+  DashboardProductStatus,
+  DashboardResponse,
+  DashboardSlot,
 } from "src/models/Dashboard"
 import type { Booking, Producer, Product, User } from "src/types/model"
 
@@ -18,17 +18,33 @@ import type { Booking, Producer, Product, User } from "src/types/model"
 // et sont normalisées en ms via toMillis.
 interface ApiProduct extends Omit<Product, "slots"> {
   slots?: BookingSlot[]
+  disabled?: number | null // dernière désactivation (absente sur les anciennes annonces)
 }
 
 const compareSlots = (a: DashboardSlot, b: DashboardSlot) =>
   a.date - b.date || a.heureDebut.localeCompare(b.heureDebut) || a.heureFin.localeCompare(b.heureFin)
 
-const toDashboardProduct = (product: ApiProduct): DashboardProduct => ({
-  objectID: product.objectID,
-  title: product.title,
-  producer: product.producer,
-  views: product.views ?? 0,
-})
+const getProductStatus = (expires: number | null | undefined, now: number): DashboardProductStatus => {
+  if (isProductActive(expires, now)) {
+    return "online"
+  }
+  return expires ? "expired" : "disabled"
+}
+
+const toDashboardProduct = (product: ApiProduct, now: number): DashboardProduct => {
+  const expires = toMillis(product.expires)
+  return {
+    objectID: product.objectID,
+    title: product.title,
+    producer: product.producer,
+    views: product.views ?? 0,
+    created: toMillis(product.created) ?? 0,
+    updated: toMillis(product.updated),
+    disabled: toMillis(product.disabled),
+    published: toMillis(product.published),
+    status: getProductStatus(expires, now),
+  }
+}
 
 // Tableau de bord des administrateurs : créneaux par producteur (avec le nombre de réservations
 // reçues), nombre de suiveurs par producteur, et annonces les plus vues. Les comptes administrateurs
@@ -127,8 +143,6 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<DashboardRespon
     }))
     .sort((a, b) => b.followers - a.followers || a.name.localeCompare(b.name, "fr"))
 
-  const byViews = [...products].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
-
   const body: DashboardResponse = {
     slots: {
       upcoming: slotProducers.reduce((sum, producer) => sum + producer.upcoming, 0),
@@ -139,11 +153,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<DashboardRespon
       total: followProducers.reduce((sum, producer) => sum + producer.followers, 0),
       producers: followProducers,
     },
-    topViewed: byViews.slice(0, DASHBOARD_TOP_SIZE).map(toDashboardProduct),
-    topViewedOnline: byViews
-      .filter((product) => isProductActive(product.expires, now))
-      .slice(0, DASHBOARD_TOP_SIZE)
-      .map(toDashboardProduct),
+    products: products.map((product) => toDashboardProduct(product, now)).sort((a, b) => b.views - a.views),
   }
 
   return res.status(200).json(body)

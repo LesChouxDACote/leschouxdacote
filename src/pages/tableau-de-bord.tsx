@@ -1,5 +1,5 @@
 import styled from "@emotion/styled"
-import { useCallback, useEffect, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useState } from "react"
 import { Button } from "src/components/Button"
 import Link from "src/components/Link"
 import Loader from "src/components/Loader"
@@ -7,9 +7,25 @@ import { Text } from "src/components/Text"
 import { COLORS, LAYOUT, RADIUS, SIZES } from "src/constants"
 import api from "src/helpers/api"
 import { useUser } from "src/helpers/auth"
-import { formatSlotHeading } from "src/helpers/date"
+import {
+  countByStatus,
+  DASHBOARD_LIST_SIZE,
+  DASHBOARD_PRODUCTS_SIZE,
+  filterProducts,
+  type ProductSortColumn,
+  type ProductStatusFilter,
+  type SortDirection,
+  sortProducts,
+  splitActive,
+} from "src/helpers/dashboard"
+import { formatDate, formatSlotHeading } from "src/helpers/date"
 import Layout from "src/layout"
-import type { DashboardProducerSlots, DashboardProduct, DashboardResponse } from "src/models/Dashboard"
+import type {
+  DashboardProducerSlots,
+  DashboardProduct,
+  DashboardProductStatus,
+  DashboardResponse,
+} from "src/models/Dashboard"
 
 const Container = styled.div`
   padding: 32px 4rem;
@@ -38,10 +54,48 @@ const SectionTitle = styled.h2`
   font-size: ${SIZES.subtitle}px;
   font-weight: 500;
 `
-const SubTitle = styled.h3`
-  margin: 25px 0 10px;
-  font-size: ${SIZES.regular}px;
+// Créneaux et Suivis côte à côte sur grand écran, empilés en dessous
+const Columns = styled.div`
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 30px;
+  align-items: start;
+  margin-top: 30px;
+  > section {
+    margin-top: 0;
+  }
+  @media (max-width: ${LAYOUT.tablet}px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`
+const Filters = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 15px;
+`
+const FilterButton = styled.button`
+  font: inherit;
+  padding: 5px 14px;
+  border-radius: 20px;
+  border: 1px solid ${COLORS.green};
+  background-color: ${COLORS.white};
+  color: ${COLORS.green};
+  cursor: pointer;
+  &[aria-pressed="true"] {
+    background-color: ${COLORS.green};
+    color: ${COLORS.white};
+  }
+`
+const SortButton = styled.button`
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
   font-weight: 500;
+  color: inherit;
+  cursor: pointer;
+  text-align: inherit;
 `
 const Totals = styled.div`
   display: flex;
@@ -76,6 +130,9 @@ const Table = styled.table`
     text-align: right;
     white-space: nowrap;
   }
+  td.nowrap {
+    white-space: nowrap;
+  }
   a {
     text-decoration: underline;
   }
@@ -94,6 +151,17 @@ const SlotsCell = styled.td`
   background-color: ${COLORS.odd};
 `
 const Past = styled.span`
+  color: ${COLORS.muted};
+`
+const ListFooter = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 15px;
+`
+const Muted = styled(Text)`
   color: ${COLORS.muted};
 `
 const Center = styled.div`
@@ -161,33 +229,161 @@ const ProducerSlotsRow = ({ producer }: { producer: DashboardProducerSlots }) =>
   )
 }
 
-const TopViewed = ({ products }: { products: DashboardProduct[] }) =>
-  products.length === 0 ? (
-    <Text>Aucune annonce.</Text>
-  ) : (
-    <Table>
-      <thead>
-        <tr>
-          <th className="number">#</th>
-          <th>Annonce</th>
-          <th>Producteur</th>
-          <th className="number">Vues</th>
-        </tr>
-      </thead>
-      <tbody>
-        {products.map((product, index) => (
-          <tr key={product.objectID}>
-            <td className="number">{index + 1}</td>
-            <td>
-              <Link href={`/annonce/${product.objectID}`}>{product.title}</Link>
-            </td>
-            <td>{product.producer}</td>
-            <td className="number">{product.views}</td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+interface ProducerListProps<T> {
+  items: T[]
+  isActive: (item: T) => boolean
+  head: ReactNode
+  renderRow: (item: T) => ReactNode
+  inactiveLabel: (count: number) => string
+}
+
+// Liste des producteurs actifs, repliée sur les premiers, avec le nombre de producteurs écartés
+const ProducerList = <T,>({ items, isActive, head, renderRow, inactiveLabel }: ProducerListProps<T>) => {
+  const [expanded, setExpanded] = useState(false)
+  const { active, inactive } = splitActive(items, isActive)
+  const collapsible = active.length > DASHBOARD_LIST_SIZE
+  const visible = expanded || !collapsible ? active : active.slice(0, DASHBOARD_LIST_SIZE)
+
+  return (
+    <>
+      {active.length > 0 && (
+        <Table>
+          <thead>{head}</thead>
+          <tbody>{visible.map(renderRow)}</tbody>
+        </Table>
+      )}
+      {(collapsible || inactive > 0) && (
+        <ListFooter>
+          {inactive > 0 && <Muted>{inactiveLabel(inactive)}</Muted>}
+          {collapsible && (
+            <ToggleButton type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+              {expanded ? "Réduire" : `Voir tout (${active.length})`}
+            </ToggleButton>
+          )}
+        </ListFooter>
+      )}
+    </>
   )
+}
+
+const STATUS_LABELS: Record<DashboardProductStatus, string> = {
+  online: "En ligne",
+  expired: "Expirée",
+  disabled: "Désactivée",
+}
+const STATUS_FILTERS: { value: ProductStatusFilter; label: string }[] = [
+  { value: "all", label: "Toutes" },
+  { value: "online", label: "En ligne" },
+  { value: "expired", label: "Expirées" },
+  { value: "disabled", label: "Désactivées" },
+]
+const PRODUCT_COLUMNS: { column: ProductSortColumn; label: string; number?: boolean }[] = [
+  { column: "title", label: "Annonce" },
+  { column: "producer", label: "Producteur" },
+  { column: "status", label: "Statut" },
+  { column: "created", label: "Création" },
+  { column: "updated", label: "Dernière modification" },
+  { column: "disabled", label: "Dernière désactivation" },
+  { column: "published", label: "Republication" },
+  { column: "views", label: "Vues", number: true },
+]
+// Sens du premier clic sur une colonne : alphabétique pour le texte, plus récent / plus vu d'abord sinon
+const FIRST_DIRECTION: Record<ProductSortColumn, SortDirection> = {
+  title: "asc",
+  producer: "asc",
+  status: "asc",
+  created: "desc",
+  updated: "desc",
+  disabled: "desc",
+  published: "desc",
+  views: "desc",
+}
+
+const formatDay = (ts: number | null) => (ts ? formatDate(ts, "dd/MM/yyyy") : "")
+
+const ProductsTable = ({ products }: { products: DashboardProduct[] }) => {
+  const [status, setStatus] = useState<ProductStatusFilter>("all")
+  const [sort, setSort] = useState<{ column: ProductSortColumn; direction: SortDirection }>({
+    column: "views",
+    direction: "desc",
+  })
+  const [expanded, setExpanded] = useState(false)
+
+  const counts = countByStatus(products)
+  const sorted = sortProducts(filterProducts(products, status), sort.column, sort.direction)
+  const collapsible = sorted.length > DASHBOARD_PRODUCTS_SIZE
+  const visible = expanded || !collapsible ? sorted : sorted.slice(0, DASHBOARD_PRODUCTS_SIZE)
+
+  const changeStatus = (value: ProductStatusFilter) => {
+    setStatus(value)
+    setExpanded(false)
+  }
+  const changeSort = (column: ProductSortColumn) =>
+    setSort((current) =>
+      current.column === column
+        ? { column, direction: current.direction === "asc" ? "desc" : "asc" }
+        : { column, direction: FIRST_DIRECTION[column] },
+    )
+
+  return (
+    <>
+      <Filters role="group" aria-label="Statut des annonces">
+        {STATUS_FILTERS.map(({ value, label }) => (
+          <FilterButton key={value} type="button" aria-pressed={status === value} onClick={() => changeStatus(value)}>
+            {label} ({counts[value]})
+          </FilterButton>
+        ))}
+      </Filters>
+      {sorted.length === 0 ? (
+        <Text>Aucune annonce.</Text>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              {PRODUCT_COLUMNS.map(({ column, label, number }) => {
+                const active = sort.column === column
+                return (
+                  <th
+                    key={column}
+                    className={number ? "number" : undefined}
+                    aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+                  >
+                    <SortButton type="button" onClick={() => changeSort(column)}>
+                      {label} {active ? (sort.direction === "asc" ? "▲" : "▼") : ""}
+                    </SortButton>
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((product) => (
+              <tr key={product.objectID}>
+                <td>
+                  <Link href={`/annonce/${product.objectID}`}>{product.title}</Link>
+                </td>
+                <td>{product.producer}</td>
+                <td className="nowrap">{STATUS_LABELS[product.status]}</td>
+                <td className="nowrap">{formatDay(product.created)}</td>
+                <td className="nowrap">{formatDay(product.updated)}</td>
+                <td className="nowrap">{formatDay(product.disabled)}</td>
+                <td className="nowrap">{formatDay(product.published)}</td>
+                <td className="number">{product.views}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+      {collapsible && (
+        <ListFooter>
+          <ToggleButton type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+            {expanded ? "Réduire" : `Voir tout (${sorted.length})`}
+          </ToggleButton>
+        </ListFooter>
+      )}
+    </>
+  )
+}
 
 export const Dashboard = () => {
   const { loading: authLoading } = useUser()
@@ -230,68 +426,67 @@ export const Dashboard = () => {
           </Center>
         ) : (
           <>
-            <Section>
-              <SectionTitle>Créneaux</SectionTitle>
-              <Totals>
-                <Total>
-                  <strong>{data.slots.upcoming}</strong>
-                  créneaux à venir
-                </Total>
-                <Total>
-                  <strong>{data.slots.past}</strong>
-                  créneaux passés
-                </Total>
-              </Totals>
-              <Table>
-                <thead>
-                  <tr>
-                    <th>Producteur</th>
-                    <th className="number">À venir</th>
-                    <th className="number">Passés</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.slots.producers.map((producer) => (
-                    <ProducerSlotsRow key={producer.uid} producer={producer} />
-                  ))}
-                </tbody>
-              </Table>
-            </Section>
+            <Columns>
+              <Section>
+                <SectionTitle>Créneaux</SectionTitle>
+                <Totals>
+                  <Total>
+                    <strong>{data.slots.upcoming}</strong>
+                    créneaux à venir
+                  </Total>
+                  <Total>
+                    <strong>{data.slots.past}</strong>
+                    créneaux passés
+                  </Total>
+                </Totals>
+                <ProducerList
+                  items={data.slots.producers}
+                  isActive={(producer) => producer.upcoming + producer.past > 0}
+                  head={
+                    <tr>
+                      <th>Producteur</th>
+                      <th className="number">À venir</th>
+                      <th className="number">Passés</th>
+                    </tr>
+                  }
+                  renderRow={(producer) => <ProducerSlotsRow key={producer.uid} producer={producer} />}
+                  inactiveLabel={(count) => `${count} producteur${count > 1 ? "s" : ""} sans créneau`}
+                />
+              </Section>
 
-            <Section>
-              <SectionTitle>Suivis</SectionTitle>
-              <Totals>
-                <Total>
-                  <strong>{data.follows.total}</strong>
-                  suivis au total
-                </Total>
-              </Totals>
-              <Table>
-                <thead>
-                  <tr>
-                    <th>Producteur</th>
-                    <th className="number">Suiveurs</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.follows.producers.map((producer) => (
+              <Section>
+                <SectionTitle>Suivis</SectionTitle>
+                <Totals>
+                  <Total>
+                    <strong>{data.follows.total}</strong>
+                    suivis au total
+                  </Total>
+                </Totals>
+                <ProducerList
+                  items={data.follows.producers}
+                  isActive={(producer) => producer.followers > 0}
+                  head={
+                    <tr>
+                      <th>Producteur</th>
+                      <th className="number">Suiveurs</th>
+                    </tr>
+                  }
+                  renderRow={(producer) => (
                     <tr key={producer.uid}>
                       <td>
                         <Link href={`/producteur/${producer.uid}`}>{producer.name}</Link>
                       </td>
                       <td className="number">{producer.followers}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </Section>
+                  )}
+                  inactiveLabel={(count) => `${count} producteur${count > 1 ? "s" : ""} sans suiveur`}
+                />
+              </Section>
+            </Columns>
 
             <Section>
-              <SectionTitle>Annonces les plus vues</SectionTitle>
-              <SubTitle>Toutes les annonces</SubTitle>
-              <TopViewed products={data.topViewed} />
-              <SubTitle>Annonces en ligne</SubTitle>
-              <TopViewed products={data.topViewedOnline} />
+              <SectionTitle>Annonces</SectionTitle>
+              <ProductsTable products={data.products} />
             </Section>
           </>
         )}
