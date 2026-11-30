@@ -1,5 +1,5 @@
 // Réponse de GET /api/dashboard (réservée aux administrateurs) : usage des créneaux, des suivis et
-// classement des annonces par vues. Aucune donnée personnelle des acheteurs n'y figure.
+// liste des annonces (dates, statut, vues). Aucune donnée personnelle des acheteurs n'y figure.
 
 // Créneau d'une annonce, avec le nombre de réservations reçues (réservations annulées non comptées :
 // elles sont supprimées).
@@ -28,11 +28,19 @@ export interface DashboardProducerFollows {
   followers: number
 }
 
+// online : en ligne ; expired : date d'expiration passée ; disabled : désactivée (pas de date d'expiration)
+export type DashboardProductStatus = "online" | "expired" | "disabled"
+
 export interface DashboardProduct {
   objectID: string
   title: string
   producer: string
   views: number
+  created: number // timestamp ms
+  updated: number | null // dernière modification
+  disabled: number | null // dernière désactivation (absente sur les anciennes annonces)
+  published: number | null // dernière mise en ligne (null si désactivée)
+  status: DashboardProductStatus
 }
 
 export interface DashboardResponse {
@@ -45,8 +53,5 @@ export interface DashboardResponse {
     total: number
     producers: DashboardProducerFollows[] // du plus suivi au moins suivi
   }
-  topViewed: DashboardProduct[] // 10 annonces les plus vues
-  topViewedOnline: DashboardProduct[] // 10 annonces en ligne les plus vues
+  products: DashboardProduct[] // toutes les annonces, de la plus vue à la moins vue
 }
-
-export const DASHBOARD_TOP_SIZE = 10
