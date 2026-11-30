@@ -75,7 +75,7 @@ const BookingItem = ({ booking, rowIndex, productId, editable, onBookingUpdated 
         sx={{ justifyContent: "space-between", alignItems: "start", flexWrap: "wrap" }}
       >
         <Typography variant="body1" sx={{ fontWeight: "bold", overflowWrap: "anywhere" }}>
-          {`${rowIndex + 1}. ${booking.firstname} ${booking.lastname}`}
+          {`${rowIndex + 1}. ${booking.firstname} ${booking.lastname}${booking.guest ? " (sans compte)" : ""}`}
         </Typography>
         {editable ? (
           <TextField
@@ -116,8 +116,8 @@ const BookingItem = ({ booking, rowIndex, productId, editable, onBookingUpdated 
             </Stack>
           )}
           {updated && !changed && (
-            <Typography variant="body2" color="warning.main">
-              Pensez à prévenir cet acheteur que vous avez modifié sa réservation.
+            <Typography variant="body2" color="success.main">
+              Quantité enregistrée : l’acheteur en est prévenu par e-mail.
             </Typography>
           )}
         </Stack>

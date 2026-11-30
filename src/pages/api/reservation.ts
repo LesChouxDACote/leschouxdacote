@@ -1,12 +1,21 @@
 import type { NextApiRequest, NextApiResponse } from "next"
-import { UNIT_LABELS } from "src/constants"
+import { randomUUID } from "node:crypto"
 import { badRequest, respond } from "src/helpers-api"
-import { firestore, getObject, getToken, toMillis } from "src/helpers-api/firebase"
-import { sendEmail } from "src/helpers-api/mail"
-import { formatDate, getSlotEnd, getSlotKey } from "src/helpers/date"
+import { firestore, getObject, getToken } from "src/helpers-api/firebase"
+import {
+  findSlot,
+  getProducer,
+  getProduct,
+  getUnitLabel,
+  normalizeEmail,
+  sendBuyerEmail,
+  sendProducerEmail,
+  type ApiSlot,
+} from "src/helpers-api/reservation"
+import { getSlotEnd, getSlotKey } from "src/helpers/date"
 import { validatePhoneNumber } from "src/helpers/validators"
 import type { ReservationsResponse } from "src/models/Booking"
-import type { Booking, Product, Unit, User } from "src/types/model"
+import type { Booking, User } from "src/types/model"
 
 interface ReservationPayload {
   productId: string
@@ -14,6 +23,9 @@ interface ReservationPayload {
   quantity: number
   phone: string
   email: string
+  // Acheteur sans compte uniquement (avec un compte, le nom vient de son profil)
+  firstname?: string
+  lastname?: string
 }
 
 // Modification par le producteur de la quantité d'une réservation d'acheteur (PATCH).
@@ -28,46 +40,24 @@ interface ReservationErrors {
   quantity?: string
   phone?: string
   email?: string
+  firstname?: string
+  lastname?: string
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const NAME_MAX_LENGTH = 100
 
-// getProduct normalise les dates des créneaux en ms (getObject ne convertit en ms que les
-// Timestamps de premier niveau, ceux imbriqués dans slots arrivent en { seconds }), d'où ce type
-// local plutôt que Product.slots (date: Date côté client).
-interface ApiSlot {
-  date: number
-  heureDebut: string
-  heureFin: string
-  reservation?: {
-    totalQuantity: number
-    maxQuantityPerPerson?: number | null
-    instructions?: string | null
-  } | null
-}
+const DUPLICATE_EMAIL_ERROR =
+  "Une réservation existe déjà avec cette adresse pour cette annonce. Pour la modifier, contactez le producteur, ou annulez-la avec le lien reçu par e-mail puis réservez à nouveau."
 
-interface ApiProduct extends Omit<Product, "slots"> {
-  slots?: ApiSlot[]
-}
+// Issue de la transaction de réservation (POST)
+type TransactionResult =
+  | { status: "duplicate" }
+  | { status: "full"; remaining: number }
+  | { status: "saved"; booking: Booking; wasUpdate: boolean }
 
-const escapeHtml = (value: string) =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-
-const getUnitLabel = (unit: Unit | null | undefined) => (unit ? UNIT_LABELS[unit] : "")
-
-const getProduct = async (id: string) => {
-  const doc = await firestore.collection("products").doc(id).get()
-  if (!doc.exists) {
-    return null
-  }
-  const product = getObject(doc) as ApiProduct
-  // getObject ne convertit en ms que les Timestamps de premier niveau : les dates des créneaux
-  // arrivent donc en { seconds }. Normalisation en ms, nécessaire pour la comparaison avec
-  // la date envoyée par l'acheteur (POST) et pour la réponse GET. Valeur inattendue : 0 (créneau
-  // traité comme passé).
-  product.slots = (product.slots ?? []).map((slot) => ({ ...slot, date: toMillis(slot.date) ?? 0 }))
-  return product
-}
+// Le secret du lien d'annulation d'une réservation sans compte ne quitte jamais le serveur
+const withoutSecret = ({ cancelToken: _cancelToken, ...booking }: Booking): Booking => booking
 
 const handler = async (
   req: NextApiRequest,
@@ -84,7 +74,7 @@ const handler = async (
     }
 
     const { docs } = await firestore.collection("bookings").where("productId", "==", productId).get()
-    const bookings = docs.map((doc) => getObject(doc) as Booking).sort((a, b) => a.created - b.created)
+    const bookings = docs.map((doc) => withoutSecret(getObject(doc) as Booking)).sort((a, b) => a.created - b.created)
 
     const booked: Record<string, number> = {}
     for (const booking of bookings) {
@@ -118,11 +108,10 @@ const handler = async (
     return res.status(200).json(body)
   }
 
+  // Réservation (ou sa modification) par un acheteur connecté, ou réservation d'un acheteur sans
+  // compte (sans token) : une seule réservation par adresse e-mail et par annonce.
   if (req.method === "POST") {
     const token = await getToken(req)
-    if (!token) {
-      return badRequest(res, 403)
-    }
 
     const payload = req.body as ReservationPayload
     const product = payload.productId ? await getProduct(payload.productId) : null
@@ -130,12 +119,7 @@ const handler = async (
       return badRequest(res, 404)
     }
 
-    const slot = (product.slots ?? []).find(
-      (item) =>
-        item.date === payload.slot?.date &&
-        item.heureDebut === payload.slot?.heureDebut &&
-        item.heureFin === payload.slot?.heureFin,
-    )
+    const slot = findSlot(product, payload.slot?.date, payload.slot?.heureDebut, payload.slot?.heureFin)
     const now = Date.now()
     const quantity = Number(payload.quantity)
     const phone = String(payload.phone ?? "").trim()
@@ -161,6 +145,32 @@ const handler = async (
     if (!EMAIL_REGEX.test(email)) {
       errors.email = "Adresse e-mail invalide"
     }
+
+    let firstname = ""
+    let lastname = ""
+    if (token) {
+      const userDoc = await firestore.collection("users").doc(token.uid).get()
+      const user = getObject(userDoc) as User | null
+      if (!user) {
+        return badRequest(res, 403)
+      }
+      firstname = user.firstname
+      lastname = user.lastname
+    } else {
+      firstname = String(payload.firstname ?? "").trim()
+      lastname = String(payload.lastname ?? "").trim()
+      if (!firstname) {
+        errors.firstname = "Le prénom est obligatoire"
+      } else if (firstname.length > NAME_MAX_LENGTH) {
+        errors.firstname = "Le prénom est trop long"
+      }
+      if (!lastname) {
+        errors.lastname = "Le nom est obligatoire"
+      } else if (lastname.length > NAME_MAX_LENGTH) {
+        errors.lastname = "Le nom est trop long"
+      }
+    }
+
     if (Object.keys(errors).length > 0) {
       return respond<ReservationErrors>(res, errors)
     }
@@ -169,109 +179,90 @@ const handler = async (
       return badRequest(res)
     }
 
-    const userDoc = await firestore.collection("users").doc(token.uid).get()
-    const user = getObject(userDoc) as User | null
-    if (!user) {
-      return badRequest(res, 403)
-    }
-
     // La transaction rend le dépassement impossible si plusieurs acheteurs réservent le même
-    // créneau en même temps.
-    const bookingRef = firestore.collection("bookings").doc(`${payload.productId}_${token.uid}`)
+    // créneau en même temps, et le doublon d'adresse si la même adresse réserve deux fois.
+    const bookingRef = firestore
+      .collection("bookings")
+      .doc(token ? `${payload.productId}_${token.uid}` : `${payload.productId}_guest_${randomUUID()}`)
     const { date: slotDate, heureDebut, heureFin } = payload.slot
     const totalQuantity = slot.reservation.totalQuantity
-    let remaining = 0
-    let wasUpdate = false
 
-    await firestore.runTransaction(async (transaction) => {
+    const result = await firestore.runTransaction<TransactionResult>(async (transaction) => {
       const existingDoc = await transaction.get(bookingRef)
       const existing = existingDoc.exists ? (getObject(existingDoc) as Booking) : null
-      wasUpdate = existing != null
 
       const { docs } = await transaction.get(
         firestore.collection("bookings").where("productId", "==", payload.productId),
       )
-      const booked = docs
-        .filter((doc) => doc.id !== bookingRef.id)
-        .map((doc) => getObject(doc) as Booking)
+      const others = docs.filter((doc) => doc.id !== bookingRef.id).map((doc) => getObject(doc) as Booking)
+
+      if (others.some((booking) => normalizeEmail(booking.email ?? "") === normalizeEmail(email))) {
+        return { status: "duplicate" }
+      }
+
+      const booked = others
         .filter(
           (booking) =>
             booking.slotDate === slotDate && booking.heureDebut === heureDebut && booking.heureFin === heureFin,
         )
         .reduce((sum, booking) => sum + booking.quantity, 0)
 
-      remaining = totalQuantity - booked
+      const remaining = totalQuantity - booked
       if (quantity > remaining) {
-        return
+        return { status: "full", remaining }
       }
 
       const booking: Omit<Booking, "objectID"> = {
         productId: payload.productId,
-        uid: token.uid,
+        uid: token ? token.uid : "",
         slotDate,
         heureDebut,
         heureFin,
         quantity,
         phone,
         email,
-        firstname: user.firstname,
-        lastname: user.lastname,
+        firstname,
+        lastname,
         created: existing?.created ?? now,
       }
       if (existing) {
         booking.updated = now
       }
+      if (!token) {
+        booking.guest = true
+        booking.cancelToken = randomUUID()
+      }
       transaction.set(bookingRef, booking)
+      return { status: "saved", booking: { ...booking, objectID: bookingRef.id }, wasUpdate: existing != null }
     })
 
-    if (quantity > remaining) {
-      errors.quantity = [`Il ne reste que ${remaining}`, unitLabel, "pour ce créneau"].filter(Boolean).join(" ")
+    if (result.status === "duplicate") {
+      errors.email = DUPLICATE_EMAIL_ERROR
+      return respond<ReservationErrors>(res, errors)
+    }
+    if (result.status === "full") {
+      errors.quantity = [`Il ne reste que ${result.remaining}`, unitLabel, "pour ce créneau"].filter(Boolean).join(" ")
       return respond<ReservationErrors>(res, errors)
     }
 
-    // E-mail au producteur, hors transaction : un échec d'envoi ne doit pas faire échouer la
-    // réservation.
-    const producerDoc = await firestore.collection("users").doc(product.uid).get()
-    const producer = getObject(producerDoc) as User | null
-    const recipient = producer?.email ?? product.email
-    if (recipient) {
-      const label = wasUpdate ? "Modification de réservation" : "Nouvelle réservation"
-      const slotLabel = `Le ${formatDate(slotDate)} de ${heureDebut} à ${heureFin}`
-      const quantityLabel = `${quantity} / ${totalQuantity}${unitLabel ? ` ${unitLabel}` : ""}`
-      try {
-        await sendEmail(
-          recipient,
-          `${label} — ${product.title}`,
-          [
-            `<p>${label} pour votre annonce <strong>${escapeHtml(product.title)}</strong>.</p>`,
-            "<ul>",
-            `<li>Créneau : ${slotLabel}</li>`,
-            `<li>Quantité réservée : ${quantityLabel}</li>`,
-            `<li>Réservé par : ${escapeHtml(user.firstname)} ${escapeHtml(user.lastname)}</li>`,
-            `<li>Téléphone : ${escapeHtml(phone)}</li>`,
-            `<li>E-mail : ${escapeHtml(email)}</li>`,
-            "</ul>",
-          ].join(""),
-          [
-            `${label} pour votre annonce « ${product.title} ».`,
-            `Créneau : ${slotLabel}`,
-            `Quantité réservée : ${quantityLabel}`,
-            `Réservé par : ${user.firstname} ${user.lastname}`,
-            `Téléphone : ${phone}`,
-            `E-mail : ${email}`,
-          ].join("\n"),
-        )
-      } catch (error) {
-        console.error("reservation: échec de l'e-mail au producteur", error)
-      }
-    }
+    // E-mails au producteur et à l'acheteur, hors transaction : un échec d'envoi ne doit pas faire
+    // échouer la réservation.
+    const { booking: saved, wasUpdate } = result
+    const producer = await getProducer(product)
+    await sendProducerEmail(
+      wasUpdate ? "Modification de réservation" : "Nouvelle réservation",
+      saved,
+      product,
+      producer,
+    )
+    await sendBuyerEmail(wasUpdate ? "updated" : "created", saved, product, producer)
 
     return respond(res)
   }
 
   // Quantité d'une réservation modifiée par le producteur propriétaire de l'annonce, dans les mêmes
-  // limites que l'acheteur (quota par personne, restant du créneau). Pas d'e-mail : le producteur
-  // prévient lui-même l'acheteur.
+  // limites que l'acheteur (quota par personne, restant du créneau). L'acheteur en est prévenu
+  // par e-mail.
   if (req.method === "PATCH") {
     const token = await getToken(req)
     if (!token) {
@@ -297,10 +288,7 @@ const handler = async (
       return badRequest(res, 404)
     }
 
-    const slot = (product.slots ?? []).find(
-      (item) =>
-        item.date === booking.slotDate && item.heureDebut === booking.heureDebut && item.heureFin === booking.heureFin,
-    )
+    const slot = findSlot(product, booking.slotDate, booking.heureDebut, booking.heureFin)
     const now = Date.now()
     const quantity = Number(payload.quantity)
     const unitLabel = getUnitLabel(product.unit)
@@ -329,6 +317,7 @@ const handler = async (
     const totalQuantity = slot.reservation.totalQuantity
     let remaining = 0
     let found = true
+    let current: Booking = booking
 
     await firestore.runTransaction(async (transaction) => {
       const currentDoc = await transaction.get(bookingRef)
@@ -337,6 +326,7 @@ const handler = async (
         found = false
         return
       }
+      current = getObject(currentDoc) as Booking
 
       const { docs } = await transaction.get(
         firestore.collection("bookings").where("productId", "==", payload.productId),
@@ -367,11 +357,19 @@ const handler = async (
       return respond<ReservationErrors>(res, errors)
     }
 
+    // E-mail à l'acheteur, après l'enregistrement : un échec d'envoi ne doit pas faire échouer la
+    // modification.
+    if (current.quantity !== quantity) {
+      const producer = await getProducer(product)
+      await sendBuyerEmail("producerUpdated", { ...current, quantity }, product, producer)
+    }
+
     return respond(res)
   }
 
-  // Annulation d'une réservation par l'acheteur : le doc est identifié de façon déterministe
-  // (productId + uid de l'appelant), la suppression libère le quota pour les autres acheteurs.
+  // Annulation d'une réservation par l'acheteur connecté : le doc est identifié de façon
+  // déterministe (productId + uid de l'appelant), la suppression libère le quota pour les autres
+  // acheteurs. Sans compte, l'annulation passe par le lien de l'e-mail (/api/reservation-cancel).
   if (req.method === "DELETE") {
     const token = await getToken(req)
     if (!token) {
@@ -397,54 +395,13 @@ const handler = async (
 
     await bookingRef.delete()
 
-    // E-mail au producteur, après la suppression : un échec d'envoi ne doit pas faire échouer
-    // l'annulation. Annonce introuvable (supprimée) : pas de destinataire connu, pas d'e-mail.
+    // E-mails au producteur et à l'acheteur, après la suppression : un échec d'envoi ne doit pas
+    // faire échouer l'annulation. Annonce introuvable (supprimée) : pas d'e-mail.
     const product = await getProduct(productId)
     if (product) {
-      const producerDoc = await firestore.collection("users").doc(product.uid).get()
-      const producer = getObject(producerDoc) as User | null
-      const recipient = producer?.email ?? product.email
-      if (recipient) {
-        const label = "Annulation de réservation"
-        const slotLabel = `Le ${formatDate(booking.slotDate)} de ${booking.heureDebut} à ${booking.heureFin}`
-        const unitLabel = getUnitLabel(product.unit)
-        const slot = (product.slots ?? []).find(
-          (item) =>
-            item.date === booking.slotDate &&
-            item.heureDebut === booking.heureDebut &&
-            item.heureFin === booking.heureFin,
-        )
-        const totalQuantity = slot?.reservation?.totalQuantity
-        const quantityLabel = `${booking.quantity}${totalQuantity != null ? ` / ${totalQuantity}` : ""}${
-          unitLabel ? ` ${unitLabel}` : ""
-        }`
-        try {
-          await sendEmail(
-            recipient,
-            `${label} — ${product.title}`,
-            [
-              `<p>${label} pour votre annonce <strong>${escapeHtml(product.title)}</strong>.</p>`,
-              "<ul>",
-              `<li>Créneau : ${slotLabel}</li>`,
-              `<li>Quantité annulée : ${quantityLabel}</li>`,
-              `<li>Réservé par : ${escapeHtml(booking.firstname)} ${escapeHtml(booking.lastname)}</li>`,
-              `<li>Téléphone : ${escapeHtml(booking.phone)}</li>`,
-              `<li>E-mail : ${escapeHtml(booking.email)}</li>`,
-              "</ul>",
-            ].join(""),
-            [
-              `${label} pour votre annonce « ${product.title} ».`,
-              `Créneau : ${slotLabel}`,
-              `Quantité annulée : ${quantityLabel}`,
-              `Réservé par : ${booking.firstname} ${booking.lastname}`,
-              `Téléphone : ${booking.phone}`,
-              `E-mail : ${booking.email}`,
-            ].join("\n"),
-          )
-        } catch (error) {
-          console.error("reservation: échec de l'e-mail au producteur", error)
-        }
-      }
+      const producer = await getProducer(product)
+      await sendProducerEmail("Annulation de réservation", booking, product, producer)
+      await sendBuyerEmail("cancelled", booking, product, producer)
     }
 
     return respond(res)

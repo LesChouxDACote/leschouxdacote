@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { Button as GreenButton } from "src/components/Button"
 import { ValidationError as ApiValidationError } from "src/components/Form"
 import HelpLink from "src/components/HelpLink"
+import Link from "src/components/Link"
 import { Text } from "src/components/Text"
 import { COLORS, LAYOUT, RADIUS, SIZES, UNIT_LABELS } from "src/constants"
 import api from "src/helpers/api"
@@ -26,12 +27,20 @@ interface ReservationErrors {
   quantity?: string
   phone?: string
   email?: string
+  firstname?: string
+  lastname?: string
 }
+
+const FIELDS = ["quantity", "phone", "email", "firstname", "lastname"] as const
+type Field = (typeof FIELDS)[number]
 
 const MAX_QUANTITY = Number.MAX_SAFE_INTEGER
 
-const getValidationSchema = (maxQuantityPerPerson: number | null | undefined, unitLabel: string) =>
+// Prénom et nom ne sont demandés qu'à l'acheteur sans compte (sinon, ils viennent de son profil)
+const getValidationSchema = (maxQuantityPerPerson: number | null | undefined, unitLabel: string, guest: boolean) =>
   object().shape({
+    firstname: guest ? string().trim().required("Le prénom est obligatoire") : string(),
+    lastname: guest ? string().trim().required("Le nom est obligatoire") : string(),
     quantity: number()
       .typeError("La quantité doit être un nombre")
       .integer("La quantité doit être un nombre entier")
@@ -194,6 +203,26 @@ const FieldsRow = styled.div`
   }
 `
 
+const NameRow = styled.div`
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  margin-top: 20px;
+
+  @media (max-width: ${LAYOUT.mobile}px) {
+    grid-template-columns: 1fr;
+  }
+`
+
+const LoginHint = styled(Text)`
+  margin-top: 20px;
+  font-size: ${SIZES.small}px;
+
+  a {
+    text-decoration: underline;
+  }
+`
+
 const QuantityRow = styled.div`
   display: flex;
   align-items: center;
@@ -227,7 +256,7 @@ interface ReservationSectionProps {
 
 const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps) => {
   const { authUser, loading } = useUser()
-  const { asPath, replace } = useRouter()
+  const { asPath } = useRouter()
 
   const [open, setOpen] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -235,6 +264,8 @@ const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps)
   const [quantity, setQuantity] = useState("")
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
+  const [firstname, setFirstname] = useState("")
+  const [lastname, setLastname] = useState("")
   const [errors, setErrors] = useState<ReservationErrors>({})
   const [globalError, setGlobalError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -305,13 +336,13 @@ const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps)
     setErrors((current) => ({ ...current, slot: undefined }))
   }
 
+  // Sans compte, l'acheteur réserve en donnant son prénom et son nom ; il ne peut pas modifier sa
+  // réservation ensuite (l'e-mail récapitulatif porte un lien d'annulation).
+  const guest = !authUser
+
   // `slot` : créneau cliqué dans la liste, présélectionné à la place de celui de la réservation existante
   const handleOpen = (slot?: ReservableSlot) => {
     if (loading) {
-      return
-    }
-    if (!authUser) {
-      replace("/connexion?next=" + asPath)
       return
     }
     if (open && slot) {
@@ -336,7 +367,9 @@ const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps)
       setEmail(booking.email)
     } else {
       setSelectedSlot(slot ?? null)
-      setEmail((current) => current || authUser.email)
+      if (authUser) {
+        setEmail((current) => current || authUser.email)
+      }
     }
     setErrors({})
     setGlobalError(null)
@@ -349,6 +382,8 @@ const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps)
     setQuantity("")
     setPhone("")
     setEmail("")
+    setFirstname("")
+    setLastname("")
     setErrors({})
     setGlobalError(null)
     setSubmitted(false)
@@ -362,15 +397,15 @@ const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps)
     }
 
     try {
-      getValidationSchema(selectedSlot?.reservation.maxQuantityPerPerson, unitLabel).validateSync(
-        { quantity, phone, email },
+      getValidationSchema(selectedSlot?.reservation.maxQuantityPerPerson, unitLabel, guest).validateSync(
+        { quantity, phone, email, firstname, lastname },
         { abortEarly: false },
       )
     } catch (error) {
       if (error instanceof ValidationError) {
         for (const item of error.inner) {
-          if (item.path === "quantity" || item.path === "phone" || item.path === "email") {
-            nextErrors[item.path] = item.message
+          if (FIELDS.includes(item.path as Field)) {
+            nextErrors[item.path as Field] = item.message
           }
         }
       } else {
@@ -396,9 +431,19 @@ const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps)
         quantity: Number(quantity),
         phone,
         email,
+        ...(guest ? { firstname: firstname.trim(), lastname: lastname.trim() } : {}),
       })
       setSubmitted(true)
       setOpen(false)
+      if (guest) {
+        // Réservation sans compte : rien à préremplir ensuite, le formulaire repart vide
+        setSelectedSlot(null)
+        setQuantity("")
+        setPhone("")
+        setEmail("")
+        setFirstname("")
+        setLastname("")
+      }
       fetchBooked()
     } catch (error) {
       if (error instanceof ApiValidationError) {
@@ -474,7 +519,11 @@ const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps)
           <TriggerButton $variant="green" onClick={() => handleOpen()}>
             {booking ? "Modifier ma réservation" : "Réserver"}
           </TriggerButton>
-          {submitted && !open && <Text $color={COLORS.green}>Votre réservation a bien été validée.</Text>}
+          {submitted && !open && (
+            <Text $color={COLORS.green}>
+              Votre réservation a bien été validée. Un récapitulatif vous a été envoyé par e-mail.
+            </Text>
+          )}
         </TriggerWrapper>
       )}
 
@@ -519,6 +568,43 @@ const ReservationSection = ({ productId, slots, unit }: ReservationSectionProps)
           )}
           {errors.slot && <SlotError>{errors.slot}</SlotError>}
           {instructions && <Instructions $color={COLORS.muted}>{instructions}</Instructions>}
+
+          {guest && (
+            <>
+              <LoginHint>
+                Vous avez un compte ? <Link href={"/connexion?next=" + asPath}>Connectez-vous</Link> pour retrouver
+                votre réservation dans « Mes réservations ». Sans compte, vous recevez un récapitulatif par e-mail.
+              </LoginHint>
+              <NameRow>
+                <TextField
+                  label="Prénom"
+                  required
+                  size="small"
+                  autoComplete="given-name"
+                  value={firstname}
+                  error={Boolean(errors.firstname)}
+                  helperText={errors.firstname}
+                  onChange={(event) => {
+                    setFirstname(event.target.value)
+                    setErrors((current) => ({ ...current, firstname: undefined }))
+                  }}
+                />
+                <TextField
+                  label="Nom"
+                  required
+                  size="small"
+                  autoComplete="family-name"
+                  value={lastname}
+                  error={Boolean(errors.lastname)}
+                  helperText={errors.lastname}
+                  onChange={(event) => {
+                    setLastname(event.target.value)
+                    setErrors((current) => ({ ...current, lastname: undefined }))
+                  }}
+                />
+              </NameRow>
+            </>
+          )}
 
           <FieldsRow>
             <QuantityRow>

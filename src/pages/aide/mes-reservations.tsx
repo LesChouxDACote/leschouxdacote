@@ -3,8 +3,8 @@ import HelpPage, { Ui } from "src/components/HelpPage"
 const MyBookingsHelpPage = () => (
   <HelpPage title="Gérer ses réservations">
     <p>
-      Dans le menu, <Ui>Mes réservations</Ui> rassemble toutes vos réservations, rangées en deux parties :{" "}
-      <Ui>À venir</Ui>, du créneau le plus proche au plus lointain, puis <Ui>Passées</Ui>.
+      Dans le menu, <Ui>Mes réservations</Ui> rassemble toutes les réservations faites avec votre compte, rangées en
+      deux parties : <Ui>À venir</Ui>, du créneau le plus proche au plus lointain, puis <Ui>Passées</Ui>.
     </p>
     <p>
       En haut de chaque réservation, le créneau s&apos;affiche en gros (par exemple « Samedi 8 novembre · 9h – 12h »),
@@ -35,6 +35,23 @@ const MyBookingsHelpPage = () => (
     <p>
       Les réservations dont le créneau est passé restent affichées en gris sous <Ui>Passées</Ui>, sans possibilité de
       les modifier.
+    </p>
+
+    <h2>Les e-mails de suivi</h2>
+    <p>
+      Un e-mail vous est envoyé à chaque étape : quand vous réservez, quand vous modifiez ou annulez votre réservation,
+      et quand le producteur change la quantité réservée.
+    </p>
+
+    <h2>Réservation faite sans compte</h2>
+    <p>
+      Une réservation faite sans être connecté n&apos;apparaît pas dans <Ui>Mes réservations</Ui>. Pour l&apos;annuler,
+      ouvrez l&apos;e-mail récapitulatif reçu, cliquez sur <Ui>Annuler ma réservation</Ui>, puis sur{" "}
+      <Ui>Confirmer l’annulation</Ui>. La quantité est libérée et le producteur est prévenu. Le lien fonctionne
+      jusqu&apos;à la fin du créneau.
+    </p>
+    <p>
+      Pour changer la quantité ou le créneau, contactez le producteur, ou annulez avec ce lien puis réservez à nouveau.
     </p>
   </HelpPage>
 )

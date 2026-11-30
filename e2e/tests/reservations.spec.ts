@@ -21,6 +21,9 @@ import {
 
 let productId: string | null = null
 
+// Adresse de l'acheteur sans compte, propre à cette exécution (une adresse par réservation et par annonce)
+const GUEST_EMAIL = `e2e-sans-compte-${Date.now()}@example.com`
+
 // « Samedi 8 novembre · 10h – 12h » : libellé des créneaux de la fiche annonce
 const heading = (slot: TestSlot) => `${slot.start.replace(":", "h")} – ${slot.end.replace(":", "h")}`
 
@@ -54,11 +57,23 @@ test.describe.serial("Réservations", () => {
     await expect(early.getByRole("button")).toHaveCount(0)
   })
 
-  test("un anonyme qui réserve est redirigé vers la connexion", async ({ page }) => {
+  test("un anonyme ouvre la réservation sans être renvoyé vers la connexion", async ({ page }) => {
     test.skip(!productId, "Annonce de test non trouvée")
     await page.goto(`/annonce/${productId}`)
-    await page.getByRole("button", { name: "Réserver" }).click()
-    await expect(page).toHaveURL(new RegExp(`/connexion\\?next=.*/annonce/${productId}`))
+    await page.getByRole("button", { name: "Réserver" }).click({ timeout: 20000 })
+    await expect(page.getByRole("heading", { name: "Réservation" })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/annonce/${productId}$`))
+    // Sans compte : prénom et nom demandés, connexion proposée sans être imposée
+    await expect(page.getByLabel("Prénom")).toBeVisible()
+    await expect(page.getByLabel(/^Nom/)).toBeVisible()
+    await expect(page.getByRole("link", { name: "Connectez-vous" })).toHaveAttribute(
+      "href",
+      new RegExp(`/connexion\\?next=.*/annonce/${productId}`),
+    )
+    // Prénom et nom obligatoires
+    await page.getByRole("button", { name: "Valider la réservation" }).click()
+    await expect(page.getByText("Le prénom est obligatoire")).toBeVisible()
+    await expect(page.getByText("Le nom est obligatoire")).toBeVisible()
   })
 
   test("un clic sur un créneau de la liste ouvre la réservation sur ce créneau", async ({ page }) => {
@@ -87,7 +102,7 @@ test.describe.serial("Réservations", () => {
     await page.getByLabel("Téléphone").fill("0612345678")
     await expect(page.getByLabel("E-mail")).toHaveValue(ACCOUNTS.buyer.email)
     await page.getByRole("button", { name: "Valider la réservation" }).click()
-    await expect(page.getByText("Votre réservation a bien été validée.")).toBeVisible()
+    await expect(page.getByText(/^Votre réservation a bien été validée\./)).toBeVisible()
     await expect(page.getByRole("button", { name: "Modifier ma réservation" })).toBeVisible()
     // Rappel de la réservation et quantité restante du créneau mise à jour
     await expect(page.getByText(new RegExp(`^Vous avez réservé : .*${slotHours(SLOT_1)} · 2 kg$`))).toBeVisible()
@@ -169,7 +184,7 @@ test.describe.serial("Réservations", () => {
     // Enregistrée aussitôt, sans enregistrer l'annonce
     await quantity.fill("2")
     await card.getByRole("button", { name: "Enregistrer", exact: true }).click()
-    await expect(card.getByText("Pensez à prévenir cet acheteur que vous avez modifié sa réservation.")).toBeVisible()
+    await expect(card.getByText("Quantité enregistrée : l’acheteur en est prévenu par e-mail.")).toBeVisible()
     await expect(card.getByText("Réservation ouverte · 2 / 10 réservés")).toBeVisible()
     await expect(page.getByText("Modifications non enregistrées")).toHaveCount(0)
     await page.reload()
@@ -218,6 +233,60 @@ test.describe.serial("Réservations", () => {
     await page.getByText("Confirmez-vous l’annulation de cette réservation ?").waitFor()
     await page.getByRole("button", { name: "Confirmer l’annulation" }).click()
     await expect(page.getByRole("link", { name: TEST_PRODUCT_TITLE })).toHaveCount(0)
+  })
+
+  // Réservations sans compte : après l'annulation de l'acheteur, le créneau est de nouveau à 10 kg.
+  test("un anonyme réserve sans compte", async ({ page }) => {
+    test.skip(!productId, "Annonce de test non trouvée")
+    await page.goto(`/annonce/${productId}`)
+    await page.getByRole("button", { name: "Réserver" }).click({ timeout: 20000 })
+    await getFormSlot(page, SLOT_1).click()
+    await page.getByLabel("Prénom").fill("Camille")
+    await page.getByLabel(/^Nom/).fill("Invitée")
+    await page.getByLabel("Quantité").fill("1")
+    await page.getByLabel("Téléphone").fill("0698765432")
+    await page.getByLabel("E-mail").fill(GUEST_EMAIL)
+    await page.getByRole("button", { name: "Valider la réservation" }).click()
+    await expect(
+      page.getByText("Votre réservation a bien été validée. Un récapitulatif vous a été envoyé par e-mail."),
+    ).toBeVisible()
+    // Sans compte, rien à modifier ensuite : le bouton reste « Réserver »
+    await expect(page.getByRole("button", { name: "Réserver" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Modifier ma réservation" })).toHaveCount(0)
+    await expect(getListSlot(page, SLOT_1)).toContainText("Reste 9 kg")
+  })
+
+  test("une adresse déjà utilisée sur l'annonce est refusée", async ({ page }) => {
+    test.skip(!productId, "Annonce de test non trouvée")
+    await page.goto(`/annonce/${productId}`)
+    await page.getByRole("button", { name: "Réserver" }).click({ timeout: 20000 })
+    await getFormSlot(page, SLOT_1).click()
+    await page.getByLabel("Prénom").fill("Camille")
+    await page.getByLabel(/^Nom/).fill("Invitée")
+    await page.getByLabel("Quantité").fill("1")
+    await page.getByLabel("Téléphone").fill("0698765432")
+    // Même adresse, en majuscules : comparée sans tenir compte de la casse
+    await page.getByLabel("E-mail").fill(GUEST_EMAIL.toUpperCase())
+    await page.getByRole("button", { name: "Valider la réservation" }).click()
+    await expect(page.getByText(/^Une réservation existe déjà avec cette adresse pour cette annonce\./)).toBeVisible()
+    await page.locator('button[aria-label="Fermer"]').click()
+    // Le stock n'a pas bougé
+    await expect(getListSlot(page, SLOT_1)).toContainText("Reste 9 kg")
+  })
+
+  test("le producteur voit le client sans compte et change sa quantité", async ({ page }) => {
+    test.skip(!productId, "Annonce de test non trouvée")
+    await login(page, "producer")
+    await page.goto(`/compte/producteur/annonce/${productId}`)
+    const card = getSlotCard(page, SLOT_1)
+    await expect(card.getByText("Réservation ouverte · 1 / 10 réservés")).toBeVisible({ timeout: 20000 })
+    await card.getByRole("button", { name: "Voir les réservations" }).click()
+    await expect(card.getByText("1. Camille Invitée (sans compte)")).toBeVisible()
+    await expect(card.getByText(new RegExp(`0698765432 · ${GUEST_EMAIL.replace(/[.+]/g, "\\$&")}`))).toBeVisible()
+    await card.getByLabel("Quantité réservée").fill("2")
+    await card.getByRole("button", { name: "Enregistrer", exact: true }).click()
+    await expect(card.getByText("Quantité enregistrée : l’acheteur en est prévenu par e-mail.")).toBeVisible()
+    await expect(card.getByText("Réservation ouverte · 2 / 10 réservés")).toBeVisible()
   })
 
   test("suppression de l'annonce de test", async ({ page }) => {

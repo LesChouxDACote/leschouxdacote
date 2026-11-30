@@ -33,13 +33,13 @@ export const HELP_TOPICS: HelpTopic[] = [
     slug: "reserver",
     title: "Réserver un produit",
     group: "tous",
-    keywords: ["réservation", "réserver", "créneau", "quantité", "retrait", "paiement"],
+    keywords: ["réservation", "réserver", "créneau", "quantité", "retrait", "paiement", "sans compte", "e-mail"],
   },
   {
     slug: "mes-reservations",
     title: "Gérer ses réservations",
     group: "tous",
-    keywords: ["réservation", "modifier", "annuler", "quantité", "acheteur"],
+    keywords: ["réservation", "modifier", "annuler", "quantité", "acheteur", "sans compte", "e-mail", "lien"],
   },
   {
     slug: "publier-une-annonce",
@@ -63,7 +63,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     slug: "reservations-clients",
     title: "Suivre les réservations de ses clients",
     group: "producteurs",
-    keywords: ["réservation", "client", "créneau", "quantité", "stock"],
+    keywords: ["réservation", "client", "créneau", "quantité", "stock", "sans compte", "e-mail"],
   },
   {
     slug: "erreurs-frequentes",

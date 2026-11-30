@@ -61,6 +61,21 @@ export interface BuyerReservationItem {
   isPast: boolean // créneau passé (jugé sur sa fin)
 }
 
+// Réponse de GET /api/reservation-cancel : résumé d'une réservation sans compte, lu avec le lien
+// d'annulation de son e-mail (aucune donnée personnelle). title et producer sont null si
+// l'annonce a été supprimée.
+export interface GuestBookingSummary {
+  productId: string
+  title: string | null
+  producer: string | null
+  unit: Unit | null
+  slotDate: number
+  heureDebut: string
+  heureFin: string
+  quantity: number
+  isPast: boolean
+}
+
 // Taille de page de la liste « Mes réservations ».
 export const RESERVATIONS_PAGE_SIZE = 20
 
