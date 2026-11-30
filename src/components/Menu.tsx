@@ -2,6 +2,7 @@ import styled from "@emotion/styled"
 import AddCircleIcon from "@mui/icons-material/AddCircle"
 import CampaignIcon from "@mui/icons-material/Campaign"
 import CollectionsIcon from "@mui/icons-material/Collections"
+import DashboardIcon from "@mui/icons-material/Dashboard"
 import EventNoteIcon from "@mui/icons-material/EventNote"
 import FileDownloadIcon from "@mui/icons-material/FileDownload"
 import LoginIcon from "@mui/icons-material/Login"
@@ -134,6 +135,10 @@ const Menu = () => {
         <>
           <Divider />
           <List subheader={<AdminTitle>Admin</AdminTitle>}>
+            <ListItemLink href="/tableau-de-bord">
+              <DashboardIcon />
+              <ListItemText>Tableau de bord</ListItemText>
+            </ListItemLink>
             <ListItemLink href="/plan-de-communication">
               <CampaignIcon />
               <ListItemText>Plan de communication</ListItemText>
