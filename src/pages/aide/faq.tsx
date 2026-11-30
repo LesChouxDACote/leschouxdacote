@@ -54,10 +54,20 @@ const FaqPage = () => (
       <Link href={getHelpHref("reserver")}>Réserver un produit</Link>.
     </p>
 
+    <Question>Faut-il un compte pour réserver ?</Question>
+    <p>
+      Non : sans compte, indiquez votre prénom, votre nom, votre téléphone et votre e-mail, et vous recevez un
+      récapitulatif par e-mail. Avec un compte, vous retrouvez en plus vos réservations dans <Ui>Mes réservations</Ui>.
+    </p>
+
     <Question>Comment annuler une réservation ?</Question>
     <p>
-      Dans le menu, ouvrez <Ui>Mes réservations</Ui>, cliquez sur <Ui>Annuler</Ui> sur la réservation concernée, puis
-      sur <Ui>Confirmer l’annulation</Ui>.
+      Avec un compte : dans le menu, ouvrez <Ui>Mes réservations</Ui>, cliquez sur <Ui>Annuler</Ui> sur la réservation
+      concernée, puis sur <Ui>Confirmer l’annulation</Ui>.
+    </p>
+    <p>
+      Sans compte : dans l&apos;e-mail récapitulatif reçu, cliquez sur <Ui>Annuler ma réservation</Ui>, puis sur{" "}
+      <Ui>Confirmer l’annulation</Ui>.
     </p>
 
     <Question>Comment supprimer mon compte ?</Question>

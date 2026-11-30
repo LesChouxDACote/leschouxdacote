@@ -71,17 +71,22 @@ type User = Buyer | Producer
 // product doc: the ad page is statically generated and products are publicly readable.
 // One active booking per buyer per product: the doc ID is `${productId}_${uid}`, so changing
 // slot rewrites the same doc and frees the previous slot.
+// Guest booking (buyer without an account): doc ID `${productId}_guest_${uuid}`, uid "" (kept out of
+// "Mes réservations"), cancelled through the link of its e-mail (cancelToken, never sent to a client).
+// One booking per e-mail address per product, guests and account holders alike.
 interface Booking extends Identified {
   productId: string
-  uid: string // user ID (buyer)
+  uid: string // user ID (buyer), "" for a guest
   slotDate: number // slot date, timestamp in ms (UTC midnight)
   heureDebut: string
   heureFin: string
   quantity: number
   phone: string
   email: string
-  firstname: string // denormalized from users/{uid} at booking time
+  firstname: string // denormalized from users/{uid} at booking time, typed in by a guest
   lastname: string
+  guest?: boolean
+  cancelToken?: string // guest only: secret of the cancellation link
 }
 
 interface RegisteringUser extends Omit<Registering<Producer>, "siret"> {

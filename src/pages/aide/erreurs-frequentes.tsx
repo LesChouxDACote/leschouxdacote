@@ -89,6 +89,20 @@ const PRODUCT_ERRORS: ErrorItem[] = [
   },
 ]
 
+// Messages repris de la réservation (api/reservation)
+const BOOKING_ERRORS: ErrorItem[] = [
+  {
+    message: "« Une réservation existe déjà avec cette adresse pour cette annonce »",
+    answer:
+      "Cette adresse e-mail a déjà servi à réserver sur cette annonce. Pour modifier votre réservation, contactez le producteur, ou annulez-la avec le lien « Annuler ma réservation » de l'e-mail reçu, puis réservez à nouveau.",
+  },
+  {
+    message: "« Ce lien d'annulation n'est pas valide, ou la réservation a déjà été annulée »",
+    answer:
+      "Ouvrez le lien complet depuis l'e-mail récapitulatif. Si la réservation a déjà été annulée, il n'y a plus rien à faire.",
+  },
+]
+
 const ErrorList = ({ items }: { items: ErrorItem[] }) => (
   <>
     {items.map((item) => (
@@ -106,6 +120,8 @@ const ErrorsHelpPage = () => (
     <ErrorList items={ACCOUNT_ERRORS} />
     <h2>Dans une annonce et ses créneaux</h2>
     <ErrorList items={PRODUCT_ERRORS} />
+    <h2>En réservant</h2>
+    <ErrorList items={BOOKING_ERRORS} />
   </HelpPage>
 )
 
