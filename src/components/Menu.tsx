@@ -7,6 +7,7 @@ import EventNoteIcon from "@mui/icons-material/EventNote"
 import FileDownloadIcon from "@mui/icons-material/FileDownload"
 import LoginIcon from "@mui/icons-material/Login"
 import LogoutIcon from "@mui/icons-material/Logout"
+import MailIcon from "@mui/icons-material/Mail"
 import PersonIcon from "@mui/icons-material/Person"
 import Divider from "@mui/material/Divider"
 import List from "@mui/material/List"
@@ -142,6 +143,10 @@ const Menu = () => {
             <ListItemLink href="/plan-de-communication">
               <CampaignIcon />
               <ListItemText>Plan de communication</ListItemText>
+            </ListItemLink>
+            <ListItemLink href="/newsletters">
+              <MailIcon />
+              <ListItemText>Newsletters</ListItemText>
             </ListItemLink>
             <ListItemLink href="/csv-export">
               <FileDownloadIcon />

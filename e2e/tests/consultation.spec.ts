@@ -252,6 +252,48 @@ test.describe("Consultation", () => {
     expect(await send.json()).not.toHaveProperty("sent")
   })
 
+  test("la page des newsletters est réservée aux administrateurs", async ({ page }) => {
+    await page.goto("/newsletters")
+    await expect(page).toHaveURL(/\/connexion\?next=\/newsletters/)
+    await expect(page.getByRole("heading", { name: "Newsletters" })).toHaveCount(0)
+
+    await page.goto("/newsletters/annonces-en-chiffres-2026-12")
+    await expect(page).toHaveURL(/\/connexion\?next=\/newsletters\/annonces-en-chiffres-2026-12/)
+    await expect(page.getByRole("heading", { name: /Vos annonces en chiffres/ })).toHaveCount(0)
+  })
+
+  test("les pages des newsletters ne livrent pas leur contenu avant la vérification du compte", async ({ request }) => {
+    const list = await (await request.get("/newsletters")).text()
+    expect(list).not.toContain("Toutes les newsletters")
+    expect(list).not.toContain("Ouvrir</a>")
+    for (const id of ["reservation-2026", "annonces-en-chiffres-2026-12"]) {
+      const detail = await (await request.get(`/newsletters/${id}`)).text()
+      expect(detail).not.toContain("Relire l&#x27;e-mail")
+      expect(detail).not.toContain("Envoyer la newsletter")
+    }
+  })
+
+  test("l'aperçu et l'envoi du bilan des vues aux producteurs sont refusés sans compte administrateur", async ({
+    request,
+  }) => {
+    const campaign = "annonces-en-chiffres-2026-12"
+    const summary = await request.get(`/api/newsletter-send?campaign=${campaign}`)
+    expect(summary.status()).toBe(403)
+
+    const send = await request.post("/api/newsletter-send", { data: { campaign, uids: ["exemple-1"] } })
+    expect(send.status()).toBe(403)
+    expect(await send.json()).not.toHaveProperty("sent")
+
+    const preview = await request.get(`/api/newsletter-preview?campaign=${campaign}&uid=exemple-1`)
+    expect(preview.status()).toBe(403)
+    expect(await preview.json()).not.toHaveProperty("html")
+
+    const test = await request.post("/api/newsletter-preview", {
+      data: { campaign, uid: "exemple-1", email: "exemple@example.com" },
+    })
+    expect(test.status()).toBe(403)
+  })
+
   test("la page de désinscription newsletter s'affiche sans indexation", async ({ page }) => {
     await page.goto("/desinscription-newsletter?uid=exemple&token=jeton")
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/)
