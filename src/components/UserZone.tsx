@@ -109,6 +109,7 @@ const UserZone = () => {
                 <Entry href="/plan-de-communication">Plan de communication</Entry>
                 <Entry href="/newsletters">Newsletters</Entry>
                 <Entry href="/csv-export">Export des CSVs</Entry>
+                <Entry href="/harmonisation-tags">Harmonisation des tags</Entry>
               </>
             )}
             <Logout onClick={signout}>Se déconnecter</Logout>

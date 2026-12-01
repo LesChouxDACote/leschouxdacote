@@ -16,6 +16,13 @@ export interface SearchIndex {
   setSettings(settings: Record<string, any>): Promise<unknown>
 }
 
+// Opérations réservées au serveur (clé d'administration), cf. src/helpers-api/algolia.ts
+export interface AdminSearchIndex extends SearchIndex {
+  browseObjects<T>(options?: Record<string, any>): Promise<Hit<T>[]>
+  saveObjects(objects: Record<string, any>[]): Promise<unknown>
+  deleteObjects(objectIDs: string[]): Promise<unknown>
+}
+
 const initIndex = (indexName: string): SearchIndex => ({
   async search<T>(query: string, options?: Record<string, any>) {
     // les options de recherche s'étalent à la racine de la requête : `params` est réservé
