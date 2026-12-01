@@ -42,6 +42,16 @@ test.describe("Compte", () => {
     await expect(page).toHaveURL(/\/$/)
   })
 
+  test("un compte non administrateur ne voit ni n'ouvre les newsletters", async ({ page }) => {
+    await login(page, "buyer")
+    await openUserMenu(page)
+    await expect(page.getByRole("link", { name: "Newsletters" })).toHaveCount(0)
+    await page.goto("/newsletters")
+    await expect(page).toHaveURL(/\/$/)
+    await page.goto("/newsletters/annonces-en-chiffres-2026-12")
+    await expect(page).toHaveURL(/\/$/)
+  })
+
   test("les alertes de l'acheteur listent ses producteurs favoris", async ({ page }) => {
     await login(page, "buyer")
     await page.goto("/compte/alertes")
