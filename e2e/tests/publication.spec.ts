@@ -262,6 +262,7 @@ test.describe.serial("Publication d'annonce", () => {
     await gotoMyProducts(page)
     // Coin de la carte, hors titre et hors boutons
     await getTestProductCard(page).click({ position: { x: 8, y: 8 } })
-    await expect(page).toHaveURL(new RegExp(`/annonce/${productId}$`))
+    // adresse lisible : titre et ville, puis l'identifiant
+    await expect(page).toHaveURL(new RegExp(`/annonce/[a-z0-9-]+-${productId}$`))
   })
 })
