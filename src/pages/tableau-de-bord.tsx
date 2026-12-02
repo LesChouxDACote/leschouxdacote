@@ -19,6 +19,7 @@ import {
   splitActive,
 } from "src/helpers/dashboard"
 import { formatDate, formatSlotHeading } from "src/helpers/date"
+import { getProductPath } from "src/helpers/url"
 import Layout from "src/layout"
 import type {
   DashboardProducerSlots,
@@ -214,7 +215,15 @@ const ProducerSlotsRow = ({ producer }: { producer: DashboardProducerSlots }) =>
                       )}
                     </td>
                     <td>
-                      <Link href={`/annonce/${slot.productId}`}>{slot.productTitle}</Link>
+                      <Link
+                        href={getProductPath({
+                          objectID: slot.productId,
+                          title: slot.productTitle,
+                          city: slot.productCity,
+                        })}
+                      >
+                        {slot.productTitle}
+                      </Link>
                     </td>
                     <td>{slot.reservationEnabled ? "Activée" : "Non activée"}</td>
                     <td className="number">{slot.reservationEnabled ? slot.bookings : "–"}</td>
@@ -360,7 +369,7 @@ const ProductsTable = ({ products }: { products: DashboardProduct[] }) => {
             {visible.map((product) => (
               <tr key={product.objectID}>
                 <td>
-                  <Link href={`/annonce/${product.objectID}`}>{product.title}</Link>
+                  <Link href={getProductPath(product)}>{product.title}</Link>
                 </td>
                 <td>{product.producer}</td>
                 <td className="nowrap">{STATUS_LABELS[product.status]}</td>

@@ -17,9 +17,18 @@ export interface SEOProps {
   image?: string
   noindex?: boolean
   ogTitle?: string
+  // adresse complète de référence de la page (balise canonical et og:url)
+  canonical?: string
+  // données structurées schema.org, rendues en JSON-LD
+  jsonLd?: Record<string, unknown>
+  // grande image dans les aperçus de partage
+  largeImage?: boolean
 }
 
-const SEO = ({ title, description, image, noindex, ogTitle }: SEOProps) => {
+// `<` échappé : une chaîne contenant « </script> » ne peut pas refermer la balise
+const serializeJsonLd = (data: Record<string, unknown>) => JSON.stringify(data).replace(/</g, "\\u003c")
+
+const SEO = ({ title, description, image, noindex, ogTitle, canonical, jsonLd, largeImage }: SEOProps) => {
   const pageTitle = title ? `${title} | ${CONFIG.title}` : `${CONFIG.title} | ${CONFIG.tagline}`
   const pageDesc = description || CONFIG.description
 
@@ -27,16 +36,19 @@ const SEO = ({ title, description, image, noindex, ogTitle }: SEOProps) => {
     <Head>
       <title>{pageTitle}</title>
       <meta name="description" content={pageDesc} />
+      {canonical && <link rel="canonical" href={canonical} />}
       <meta property="og:type" content="website" />
       <meta property="og:title" content={ogTitle || pageTitle} />
       <meta property="og:description" content={pageDesc} />
       <meta property="og:site_name" content={CONFIG.title} />
       <meta property="og:image" content={image || CONFIG.image} />
-      <meta property="twitter:card" content="summary" />
+      {canonical && <meta property="og:url" content={canonical} />}
+      <meta property="twitter:card" content={largeImage ? "summary_large_image" : "summary"} />
       <meta property="twitter:creator" content={CONFIG.social.twitter} />
       <meta property="twitter:title" content={pageTitle} />
       <meta property="twitter:description" content={pageDesc} />
       {noindex && <meta name="robots" content="noindex, follow" />}
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />}
     </Head>
   )
 }

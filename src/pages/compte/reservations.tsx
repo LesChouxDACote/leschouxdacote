@@ -14,6 +14,7 @@ import api from "src/helpers/api"
 import { useUser } from "src/helpers/auth"
 import { formatSlotHeading, getSlotDayLabel } from "src/helpers/date"
 import { formatAmount, formatPhone, formatPricePerUnit, getMapsLink } from "src/helpers/text"
+import { getProductPath } from "src/helpers/url"
 import Layout from "src/layout"
 import type { BuyerReservationItem, MyReservationsResponse } from "src/models/Booking"
 import { ValidationError, number } from "yup"
@@ -222,7 +223,7 @@ const ReservationCard = ({ item, quantity, error, saving, success, onChange, onM
       </SlotHeading>
       <CardTitle>
         {product ? (
-          <Link href={`/annonce/${product.objectID}`} target="_blank" rel="noopener">
+          <Link href={getProductPath(product)} target="_blank" rel="noopener">
             {product.title}
           </Link>
         ) : (

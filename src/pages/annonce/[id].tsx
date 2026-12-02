@@ -18,6 +18,7 @@ import api from "src/helpers/api"
 import { useUser } from "src/helpers/auth"
 import { isProductActive } from "src/helpers/date"
 import { formatPhone, formatPrice, formatPricePerUnit, formatQuantity, getMapsLink } from "src/helpers/text"
+import { getProductIdFromParam, getProductPath, getProductSlug, getSiteUrl } from "src/helpers/url"
 import Layout from "src/layout"
 import { ProductEncoded, ProductSchema } from "src/models/Product"
 import ErrorPage from "src/pages/_error"
@@ -200,9 +201,24 @@ interface Props {
   product: ProductEncoded | null
   producer: Producer | null
   otherProducts?: ProductEncoded[]
+  // annonce en ligne au moment où la page a été générée (régénérée toutes les ISR_REVALIDATE secondes)
+  active?: boolean
 }
 
-const ProductPage = ({ product, producer, otherProducts }: Props) => {
+const DESCRIPTION_MAX_LENGTH = 155
+
+// Résumé pour les moteurs de recherche : l'accroche, puis le début de la description, coupé sur une fin de mot
+const getMetaDescription = (intro: string, text: string) => {
+  const full = `${intro}. ${text.replace(/\s+/g, " ").trim()}`.trim()
+  if (full.length <= DESCRIPTION_MAX_LENGTH) {
+    return full
+  }
+  const cut = full.slice(0, DESCRIPTION_MAX_LENGTH - 1)
+  const lastSpace = cut.lastIndexOf(" ")
+  return `${(lastSpace > intro.length ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:!?-]+$/, "")}…`
+}
+
+const ProductPage = ({ product, producer, otherProducts, active }: Props) => {
   // Une vue par affichage, une fois la connexion connue : le jeton du producteur exclut ses propres visites
   const { loading } = useUser()
   const productId = product?.objectID
@@ -230,11 +246,33 @@ const ProductPage = ({ product, producer, otherProducts }: Props) => {
 
   const price = formatPrice(product)
   const pricePerUnit = formatPricePerUnit(product)
-  const description = `${pricePerUnit || price} chez ${producer.name} à ${product.city}`
+  const description = getMetaDescription(
+    `${pricePerUnit || price} chez ${producer.name} à ${product.city}`,
+    product.description,
+  )
 
-  const productUrl = `${process.env.NEXT_PUBLIC_URL}/annonce/${product.objectID}`
+  const productUrl = `${getSiteUrl()}${getProductPath(product)}`
   const productShareData: ShareData = {
     url: productUrl,
+  }
+
+  // Fiche produit schema.org : prix, disponibilité et photo dans les résultats de recherche
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    description: product.description,
+    image: product.photo,
+    url: productUrl,
+    brand: { "@type": "Brand", name: producer.name },
+    offers: {
+      "@type": "Offer",
+      url: productUrl,
+      price: (product.price / 100).toFixed(2),
+      priceCurrency: "EUR",
+      availability: active ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      seller: { "@type": "Organization", name: producer.name },
+    },
   }
 
   const allSlots = product.slots ? Sc.decodeSync(Sc.Array(SlotSchemaFirestore))(product.slots) : []
@@ -242,10 +280,14 @@ const ProductPage = ({ product, producer, otherProducts }: Props) => {
 
   return (
     <Layout
-      title={product.title}
+      title={`${product.title} à ${product.city} – ${producer.name}`}
       ogTitle={product.title}
       description={description}
       image={product.photo}
+      canonical={productUrl}
+      jsonLd={jsonLd}
+      largeImage
+      noindex={!active}
       fullWidth={true}
     >
       <Wrapper>
@@ -336,13 +378,22 @@ const ProductPage = ({ product, producer, otherProducts }: Props) => {
 }
 
 export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) => {
-  const { id } = params as Params
+  const { id: param } = params as Params
+  const id = getProductIdFromParam(param)
+  if (!id) {
+    return { notFound: true }
+  }
   const snapshot = await firestore.collection("products").doc(id).get()
   // vérifié avant le décodage : getObject change un document absent en `{ objectID }`, que le schéma rejette (une 500)
   if (!snapshot.exists) {
     return { notFound: true }
   }
   const product = pipe(getObject(snapshot), Sc.decodeUnknownSync(ProductSchema))
+
+  // Ancienne adresse (identifiant seul) ou titre modifié : renvoi permanent vers l'adresse actuelle
+  if (param !== getProductSlug(product)) {
+    return { redirect: { destination: getProductPath(product), permanent: true }, revalidate: ISR_REVALIDATE }
+  }
 
   // const serializableSlots = pipe(
   //   product.slots,
@@ -355,12 +406,16 @@ export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) 
     return { notFound: true }
   }
 
-  const props: Props = { product: Sc.encodeSync(ProductSchema)(product), producer }
+  // Annonces encore en ligne uniquement ; la page est régénérée toutes les ISR_REVALIDATE secondes
+  const now = Date.now()
+  const props: Props = {
+    product: Sc.encodeSync(ProductSchema)(product),
+    producer,
+    active: isProductActive(product.expires, now),
+  }
 
   const { docs } = await firestore.collection("products").where("uid", "==", product.uid).get()
 
-  // Annonces encore en ligne uniquement ; la page est régénérée toutes les ISR_REVALIDATE secondes
-  const now = Date.now()
   props.otherProducts = (docs.map(getObject) as Product[])
     .filter(({ objectID, expires }) => objectID !== product.objectID && isProductActive(expires, now))
     //We don't slots here, and there is issues with Next serialization.
@@ -372,7 +427,10 @@ export const getStaticPaths: GetStaticPaths<Params> = async () => {
   const products = await firestore.collection("products").get()
 
   return {
-    paths: products.docs.map((doc) => ({ params: { id: doc.id } })),
+    paths: products.docs.map((doc) => {
+      const { title, city } = doc.data() as Pick<Product, "title" | "city">
+      return { params: { id: getProductSlug({ objectID: doc.id, title: title ?? "", city: city ?? "" }) } }
+    }),
     fallback: "blocking",
   }
 }

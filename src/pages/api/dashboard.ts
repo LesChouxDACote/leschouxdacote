@@ -36,6 +36,7 @@ const toDashboardProduct = (product: ApiProduct, now: number): DashboardProduct 
   return {
     objectID: product.objectID,
     title: product.title,
+    city: product.city ?? "",
     producer: product.producer,
     views: product.views ?? 0,
     created: toMillis(product.created) ?? 0,
@@ -106,6 +107,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<DashboardRespon
       const item: DashboardSlot = {
         productId: product.objectID,
         productTitle: product.title,
+        productCity: product.city ?? "",
         date: slot.date,
         heureDebut: slot.heureDebut,
         heureFin: slot.heureFin,

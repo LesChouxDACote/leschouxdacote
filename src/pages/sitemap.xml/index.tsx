@@ -3,13 +3,15 @@ import { getServerSideSitemapLegacy, ISitemapField } from "next-sitemap"
 import { SSR_CACHE_HEADER } from "src/constants"
 import { getHelpHref, HELP_TOPICS } from "src/constants/aide"
 import { firestore, getObject } from "src/helpers-api/firebase"
+import { isProductActive } from "src/helpers/date"
+import { getProductPath, getSiteUrl } from "src/helpers/url"
 import type { Producer, Product } from "src/types/model"
 
 export const getServerSideProps: GetServerSideProps = async (ctx) => {
   const producersSnapshot = await firestore.collection("users").get()
   const productsSnapshot = await firestore.collection("products").get()
 
-  const URL = process.env.NEXT_PUBLIC_URL
+  const URL = getSiteUrl()
 
   const fields: ISitemapField[] = [
     {
@@ -44,10 +46,15 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
     })),
   ]
 
+  // Annonces en ligne seulement : une annonce expirée ou désactivée n'est pas proposée aux moteurs de recherche
+  const now = Date.now()
   productsSnapshot.forEach((doc) => {
     const product = getObject(doc) as Product
+    if (!isProductActive(product.expires, now)) {
+      return
+    }
     fields.push({
-      loc: URL + "/annonce/" + doc.id,
+      loc: URL + getProductPath({ objectID: doc.id, title: product.title ?? "", city: product.city ?? "" }),
       changefreq: "daily",
       lastmod: new Date(product.updated || product.created).toISOString(),
       priority: 1.0,

@@ -6,6 +6,7 @@
 export interface DashboardSlot {
   productId: string
   productTitle: string
+  productCity: string // pour l'adresse lisible de l'annonce
   date: number // timestamp ms, minuit UTC
   heureDebut: string
   heureFin: string
@@ -34,6 +35,7 @@ export type DashboardProductStatus = "online" | "expired" | "disabled"
 export interface DashboardProduct {
   objectID: string
   title: string
+  city: string // pour l'adresse lisible de l'annonce
   producer: string
   views: number
   created: number // timestamp ms

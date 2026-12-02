@@ -112,6 +112,31 @@ test.describe("Consultation", () => {
     await expect(page.getByRole("heading", { name: "Description" })).toBeVisible()
   })
 
+  test("la fiche annonce a une adresse lisible, vers laquelle l'ancienne adresse renvoie", async ({ page, baseURL }) => {
+    await page.goto(SEARCH_URL)
+    const firstCard = page.locator("a[href^='/annonce/']").filter({ has: page.getByRole("heading") }).first()
+    await firstCard.waitFor({ timeout: 10000 })
+    const href = (await firstCard.getAttribute("href")) as string
+    // titre et ville en minuscules sans accents, puis l'identifiant de l'annonce
+    expect(href).toMatch(/^\/annonce\/[a-z0-9-]+-[A-Za-z0-9]+$/)
+    const id = href.split("-").pop() as string
+
+    const response = await page.goto(`/annonce/${id}`)
+    expect(response?.ok()).toBe(true)
+    await expect(page).toHaveURL(new RegExp(`${href}$`))
+
+    const canonical = await page.locator("link[rel='canonical']").getAttribute("href")
+    // une seule barre oblique entre l'adresse du site et le chemin, même si l'adresse du site se termine par « / »
+    expect(canonical).not.toContain("//annonce")
+    expect(new URL(canonical as string).pathname).toBe(new URL(href, baseURL).pathname)
+
+    const jsonLd = JSON.parse((await page.locator("script[type='application/ld+json']").textContent()) as string)
+    expect(jsonLd["@type"]).toBe("Product")
+    expect(jsonLd.offers.priceCurrency).toBe("EUR")
+    expect(Number(jsonLd.offers.price)).toBeGreaterThan(0)
+    await expect(page.locator("meta[property='twitter:card']")).toHaveAttribute("content", "summary_large_image")
+  })
+
   test("la fiche producteur affiche ses annonces en ligne", async ({ page }) => {
     await page.goto(SEARCH_URL)
     const firstCard = page.locator("a[href^='/annonce/']").first()

@@ -1,12 +1,14 @@
 import { COLORS, CONTACT_EMAIL } from "src/constants"
 import type { NewsletterEmail } from "src/constants/communication"
 import { PRODUCER_STATS_MIN_VIEWS } from "src/constants/newsletters"
+import { getProductPath } from "src/helpers/url"
 
 // Newsletter « Vos annonces en chiffres » : un e-mail propre à chaque producteur, construit à partir de ses annonces.
 
 export interface ProducerStatsProduct {
   objectID: string
   title: string
+  city: string
   photo: string
   views: number | null
   expires: number | null // null = désactivée
@@ -16,6 +18,7 @@ export interface ProducerStatsProduct {
 export interface ProducerStatsHighlight {
   objectID: string
   title: string
+  city: string
   photo: string
   views: number
   online: boolean
@@ -52,6 +55,7 @@ export const selectProducerStats = (products: ProducerStatsProduct[], now: numbe
       highlights.push({
         objectID: product.objectID,
         title: product.title,
+        city: product.city,
         photo: product.photo,
         views,
         online: isOnline(product, now),
@@ -100,7 +104,7 @@ export const buildProducerStatsEmail = (
   const helpBookingsUrl = `${siteUrl}/aide/reservations-clients`
   const accountUrl = `${siteUrl}/compte/producteur/annonces`
   const unsubscribeLink = unsubscribeUrl || `${siteUrl}/desinscription-newsletter`
-  const productUrl = (id: string) => `${siteUrl}/annonce/${id}`
+  const productUrl = (item: ProducerStatsHighlight) => `${siteUrl}${getProductPath(item)}`
   const republishUrl = (id: string) => `${siteUrl}/compte/producteur/annonce/${id}`
 
   const greeting = input.firstname ? `Bonjour ${input.firstname},` : "Bonjour,"
@@ -119,11 +123,11 @@ export const buildProducerStatsEmail = (
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid ${COLORS.border};border-radius:6px;margin:0 0 14px;">
                   <tr>
                     <td width="96" style="padding:12px;vertical-align:top;">
-                      <a href="${productUrl(item.objectID)}"><img src="${escapeHtml(item.photo)}" alt="" width="84" height="84" style="display:block;width:84px;height:84px;object-fit:cover;border-radius:4px;border:0;" /></a>
+                      <a href="${productUrl(item)}"><img src="${escapeHtml(item.photo)}" alt="" width="84" height="84" style="display:block;width:84px;height:84px;object-fit:cover;border-radius:4px;border:0;" /></a>
                     </td>
                     <td style="padding:12px 12px 12px 0;vertical-align:top;">
                       <p style="margin:0 0 4px;font-weight:bold;font-size:16px;">
-                        <a href="${productUrl(item.objectID)}" style="color:${COLORS.text};text-decoration:none;">${escapeHtml(item.title)}</a>
+                        <a href="${productUrl(item)}" style="color:${COLORS.text};text-decoration:none;">${escapeHtml(item.title)}</a>
                       </p>
                       <p style="margin:0 0 6px;color:${COLORS.green};font-weight:bold;">${viewsLabel(item.views)} <span style="color:${COLORS.muted};font-weight:normal;font-size:13px;">depuis sa publication</span></p>
                       ${
@@ -242,7 +246,7 @@ export const buildProducerStatsEmail = (
   const textHighlights = stats.highlights.flatMap((item) => [
     `- ${item.title} : ${viewsLabel(item.views)} depuis sa publication${item.online ? "" : " (n'est plus en ligne)"}`,
     item.online
-      ? `  ${productUrl(item.objectID)}`
+      ? `  ${productUrl(item)}`
       : `  Toujours disponible ? Remettez-la en ligne : ${republishUrl(item.objectID)}`,
   ])
 

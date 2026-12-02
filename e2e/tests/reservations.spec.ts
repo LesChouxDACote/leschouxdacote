@@ -62,13 +62,14 @@ test.describe.serial("Réservations", () => {
     await page.goto(`/annonce/${productId}`)
     await page.getByRole("button", { name: "Réserver" }).click({ timeout: 20000 })
     await expect(page.getByRole("heading", { name: "Réservation" })).toBeVisible()
-    await expect(page).toHaveURL(new RegExp(`/annonce/${productId}$`))
+    // l'ancienne adresse renvoie vers l'adresse lisible : titre et ville, puis l'identifiant
+    await expect(page).toHaveURL(new RegExp(`/annonce/[a-z0-9-]+-${productId}$`))
     // Sans compte : prénom et nom demandés, connexion proposée sans être imposée
     await expect(page.getByLabel("Prénom")).toBeVisible()
     await expect(page.getByLabel(/^Nom/)).toBeVisible()
     await expect(page.getByRole("link", { name: "Connectez-vous" })).toHaveAttribute(
       "href",
-      new RegExp(`/connexion\\?next=.*/annonce/${productId}`),
+      new RegExp(`/connexion\\?next=.*/annonce/[a-z0-9-]+-${productId}`),
     )
     // Prénom et nom obligatoires
     await page.getByRole("button", { name: "Valider la réservation" }).click()

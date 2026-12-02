@@ -238,6 +238,7 @@ export const loadProducerStatsInput = async (producer: User): Promise<ProducerSt
       products.push({
         objectID: product.objectID,
         title: product.title,
+        city: product.city ?? "",
         photo: product.photo,
         views: typeof product.views === "number" ? product.views : null,
         expires: typeof product.expires === "number" ? product.expires : null,

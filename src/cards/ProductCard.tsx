@@ -7,6 +7,7 @@ import { COLORS, RADIUS, SIZES } from "src/constants"
 import { useUser } from "src/helpers/auth"
 import { useHover } from "src/helpers/hover"
 import { formatPrice, formatPricePerUnit, formatQuantity } from "src/helpers/text"
+import { getProductPath } from "src/helpers/url"
 import { isFollowed } from "src/helpers/user"
 import { ProductEncoded } from "src/models/Product"
 
@@ -115,7 +116,7 @@ export const ProductInfos = ({ product, followButton }: Props) => {
     toggleFollow(product.uid, !followed)
   }
 
-  const productUrl = `/annonce/${product.objectID}`
+  const productUrl = getProductPath(product)
   const producerUrl = `/producteur/${product.uid}`
 
   return (

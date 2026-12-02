@@ -25,6 +25,7 @@ import {
   sortSlots,
 } from "src/helpers/date"
 import { formatAmount, formatQuantity, s } from "src/helpers/text"
+import { getProductPath, getSiteUrl } from "src/helpers/url"
 import type { ReservationsResponse } from "src/models/Booking"
 import { ProductEncoded } from "src/models/Product"
 import { SlotSchemaFirestore } from "src/pages/compte/producteur/annonce"
@@ -321,7 +322,7 @@ const AccountProduct = ({ product, odd }: Props) => {
   const handleClose = () => setModal(null)
 
   const productShareData: ShareData = {
-    url: `${process.env.NEXT_PUBLIC_URL}/annonce/${product.objectID}`,
+    url: `${getSiteUrl()}${getProductPath(product)}`,
   }
 
   return (
@@ -341,7 +342,7 @@ const AccountProduct = ({ product, odd }: Props) => {
         </Days>
         <Infos>
           <h4>
-            <Link href={`/annonce/${product.objectID}`}>{product.title}</Link>
+            <Link href={getProductPath(product)}>{product.title}</Link>
           </h4>
           <div>{infos.filter((info) => info).join(" | ")}</div>
           {slots.length > 0 && (
