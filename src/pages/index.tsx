@@ -1,110 +1,72 @@
-import styled from "@emotion/styled"
-import LogoSvg from "src/assets/logo.svg"
-import SearchBar, { BioSwitchLabelContainer } from "src/components/SearchBar"
-import { COLORS, LAYOUT, RADIUS, SIZES } from "src/constants"
+import NextLink from "next/link"
+import { LinkButton } from "src/components/Button"
+import HomeHero from "src/components/HomeHero"
+import { CallToAction, Feature, Features, LandingSection, Lead, SecondaryLine, Steps } from "src/components/Landing"
 import Layout from "src/layout"
-
-const Logo = styled(LogoSvg)`
-  display: block;
-  margin: 2vh auto;
-  max-width: 500px;
-  @media (max-width: ${LAYOUT.mobile}px) {
-    margin: 0 auto;
-    width: 100%;
-  }
-`
-const Title = styled.h1`
-  text-align: center;
-  font-size: ${SIZES.title}px;
-  font-weight: 500;
-  @media (max-width: ${LAYOUT.mobile}px) {
-    font-size: ${SIZES.regular}px;
-    margin: 0.5em -16px;
-  }
-`
-const Introduction = styled.p`
-  text-align: center;
-  font-size: ${SIZES.subtitle}px;
-  strong,
-  b {
-    color: ${COLORS.green};
-  }
-  @media (max-width: ${LAYOUT.mobile}px) {
-    font-size: ${SIZES.regular}px;
-    margin: 0.5em -16px;
-  }
-`
-const SearchGroup = styled(SearchBar)`
-  margin: 5vh auto;
-  text-align: center;
-
-  input {
-    padding: 16px 32px;
-    font-size: ${SIZES.subtitle}px;
-    box-shadow: 0px 3px 6px ${COLORS.shadow.light};
-    @media (max-width: ${LAYOUT.mobile}px) {
-      padding: 12px 16px;
-      font-size: ${SIZES.regular}px;
-      margin: 8px 0;
-    }
-  }
-  button {
-    height: 48px;
-    @media (max-width: ${LAYOUT.mobile}px) {
-      width: auto;
-      display: inline-flex;
-      margin: 8px auto;
-      padding: 0 20px;
-      box-shadow: 0px 3px 6px ${COLORS.shadow.light};
-      justify-content: space-between;
-      order: 2; // Move below the "bio" switch
-      span {
-        display: block;
-        font-size: ${SIZES.regular}px;
-        margin-right: 16px;
-      }
-      svg {
-        width: auto;
-      }
-    }
-    @media (min-width: ${LAYOUT.mobile}px) {
-      width: 48px;
-      right: 10px;
-      top: 7px;
-    }
-  }
-  ${BioSwitchLabelContainer} {
-    @media (max-width: ${LAYOUT.mobile}px) {
-      order: 1; // Move above the submit button
-      background: ${COLORS.white};
-      box-shadow: 0px 3px 6px ${COLORS.shadow.light};
-      border-radius: ${RADIUS}px;
-      margin: 8px auto;
-      padding-left: 20px;
-    }
-    @media (min-width: ${LAYOUT.mobile}px) {
-      margin-top: 12px;
-    }
-
-    .MuiFormControlLabel-label {
-      font-weight: 300;
-      font-size: ${SIZES.subtitle}px;
-    }
-  }
-`
 
 const HomePage = () => {
   return (
     <Layout bgImage>
-      <Logo />
-      <Title>Vente directe : Le circuit plus court des produits alimentaires</Title>
-      <Introduction>
-        <strong>Producteurs de produits alimentaires</strong>, augmentez vos <strong>ventes directes</strong> en
-        publiant gratuitement des annonces.
-        <br />
-        <b>Acheteurs</b>, découvrez les <strong>produits locaux en circuit court </strong> près de chez vous.
-      </Introduction>
-      <SearchGroup />
+      <HomeHero />
+
+      <LandingSection>
+        <Lead>
+          <strong>Les Choux d&apos;à Côté</strong>, ce sont des <strong>petites annonces alimentaires</strong> qui
+          mettent en relation directe les producteurs et les acheteurs d&apos;une même région, sans intermédiaire ni
+          commission.
+        </Lead>
+      </LandingSection>
+
+      <LandingSection>
+        <h2>Pourquoi publier ici ?</h2>
+        <Features>
+          <Feature>
+            <h3>Des annonces gratuites</h3>
+            <p>Publiez autant d&apos;annonces que vous voulez, sans abonnement ni commission sur vos ventes.</p>
+          </Feature>
+          <Feature>
+            <h3>Visible près de chez vous</h3>
+            <p>Vos produits apparaissent sur la carte, devant les acheteurs qui cherchent autour d&apos;eux.</p>
+          </Feature>
+          <Feature>
+            <h3>Vos abonnés prévenus</h3>
+            <p>Les acheteurs qui vous suivent sont avertis dès que vous publiez une nouvelle annonce.</p>
+          </Feature>
+          <Feature>
+            <h3>Réservations sur créneaux</h3>
+            <p>Proposez des créneaux de retrait : les acheteurs réservent, vous savez qui vient et quand.</p>
+          </Feature>
+        </Features>
+      </LandingSection>
+
+      <LandingSection>
+        <h2>Comment ça marche ?</h2>
+        <Steps>
+          <li>
+            <strong>Je m&apos;inscris</strong>
+            Gratuitement, en quelques minutes.
+          </li>
+          <li>
+            <strong>Je publie mon annonce</strong>
+            Mes produits, leur prix, une photo et où les trouver.
+          </li>
+          <li>
+            <strong>Les acheteurs me contactent</strong>
+            Nous échangeons en direct, sans intermédiaire.
+          </li>
+        </Steps>
+      </LandingSection>
+
+      <CallToAction>
+        <LinkButton href="/inscription" $variant="green">
+          Je suis producteur, je m&apos;inscris gratuitement
+        </LinkButton>
+      </CallToAction>
+
+      <SecondaryLine>
+        Vous cherchez des produits locaux ?{" "}
+        <NextLink href="/recherche">Découvrez les annonces près de chez vous</NextLink>
+      </SecondaryLine>
     </Layout>
   )
 }
