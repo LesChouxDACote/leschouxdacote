@@ -10,8 +10,9 @@ export const getSiteUrl = () => (process.env.NEXT_PUBLIC_URL || "").replace(/\/+
 const SLUG_MAX_LENGTH = 60
 
 // « Œufs frais & bio » → « oeufs-frais-bio » : minuscules, sans accents, un tiret entre les mots
-export const slugify = (text: string) =>
-  text
+// Valeur absente (annonce ancienne sans ville ni titre) : chaîne vide, que getProductSlug écarte
+export const slugify = (text: string | null | undefined) =>
+  (text ?? "")
     .toLowerCase()
     .replace(/œ/g, "oe")
     .replace(/æ/g, "ae")
@@ -22,11 +23,12 @@ export const slugify = (text: string) =>
     .replace(/^-+|-+$/g, "")
 
 // Adresse canonique d'une annonce : titre et ville lisibles, l'identifiant Firestore (sans tiret) en dernier
-export const getProductSlug = ({ objectID, title, city }: { objectID: string; title: string; city: string }) =>
+type ProductSlugSource = { objectID: string; title?: string | null; city?: string | null }
+
+export const getProductSlug = ({ objectID, title, city }: ProductSlugSource) =>
   [slugify(title), slugify(city), objectID].filter(Boolean).join("-")
 
-export const getProductPath = (product: { objectID: string; title: string; city: string }) =>
-  `/annonce/${getProductSlug(product)}`
+export const getProductPath = (product: ProductSlugSource) => `/annonce/${getProductSlug(product)}`
 
 // Identifiant d'une annonce depuis son adresse : le dernier segment, ou l'ancienne adresse (identifiant seul) telle quelle
 export const getProductIdFromParam = (param: string) => param.slice(param.lastIndexOf("-") + 1)
