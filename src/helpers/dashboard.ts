@@ -25,12 +25,17 @@ export const countByStatus = (products: DashboardProduct[]): Record<ProductStatu
 }
 
 export type ProductSortColumn =
-  "title" | "producer" | "status" | "created" | "updated" | "disabled" | "published" | "views"
+  "title" | "producer" | "status" | "created" | "updated" | "disabled" | "published" | "remaining" | "views"
 export type SortDirection = "asc" | "desc"
 
 const STATUS_ORDER: Record<DashboardProductStatus, number> = { online: 0, expired: 1, disabled: 2 }
 
-// Tri stable sur une colonne ; les dates absentes restent en fin de liste, quel que soit le sens
+// Valeur triée d'une colonne de dates ; pour les jours restants, la fin de publication des seules annonces en ligne
+const getSortDate = (product: DashboardProduct, column: "updated" | "disabled" | "published" | "remaining") =>
+  column === "remaining" ? (product.status === "online" ? product.expires : null) : product[column]
+
+// Tri stable sur une colonne ; les dates absentes (et les annonces hors ligne pour les jours restants) restent en
+// fin de liste, quel que soit le sens
 export const sortProducts = (
   products: DashboardProduct[],
   column: ProductSortColumn,
@@ -48,8 +53,8 @@ export const sortProducts = (
       case "created":
         return sign * (a[column] - b[column])
       default: {
-        const left = a[column]
-        const right = b[column]
+        const left = getSortDate(a, column)
+        const right = getSortDate(b, column)
         if (left == null || right == null) {
           return left == null ? (right == null ? 0 : 1) : -1
         }

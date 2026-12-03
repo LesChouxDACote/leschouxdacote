@@ -18,7 +18,7 @@ import {
   sortProducts,
   splitActive,
 } from "src/helpers/dashboard"
-import { formatDate, formatSlotHeading } from "src/helpers/date"
+import { formatDate, formatSlotHeading, getRemainingDays } from "src/helpers/date"
 import { getProductPath } from "src/helpers/url"
 import Layout from "src/layout"
 import type {
@@ -294,6 +294,7 @@ const PRODUCT_COLUMNS: { column: ProductSortColumn; label: string; number?: bool
   { column: "updated", label: "Dernière modification" },
   { column: "disabled", label: "Dernière désactivation" },
   { column: "published", label: "Republication" },
+  { column: "remaining", label: "Jours restants", number: true },
   { column: "views", label: "Vues", number: true },
 ]
 // Sens du premier clic sur une colonne : alphabétique pour le texte, plus récent / plus vu d'abord sinon
@@ -305,10 +306,12 @@ const FIRST_DIRECTION: Record<ProductSortColumn, SortDirection> = {
   updated: "desc",
   disabled: "desc",
   published: "desc",
+  remaining: "asc",
   views: "desc",
 }
 
 const formatDay = (ts: number | null) => (ts ? formatDate(ts, "dd/MM/yyyy") : "")
+const formatRemaining = (expires: number | null) => getRemainingDays(expires) ?? "–"
 
 const ProductsTable = ({ products }: { products: DashboardProduct[] }) => {
   const [status, setStatus] = useState<ProductStatusFilter>("all")
@@ -371,12 +374,15 @@ const ProductsTable = ({ products }: { products: DashboardProduct[] }) => {
                 <td>
                   <Link href={getProductPath(product)}>{product.title}</Link>
                 </td>
-                <td>{product.producer}</td>
+                <td>
+                  <Link href={`/producteur/${product.producerId}`}>{product.producer}</Link>
+                </td>
                 <td className="nowrap">{STATUS_LABELS[product.status]}</td>
                 <td className="nowrap">{formatDay(product.created)}</td>
                 <td className="nowrap">{formatDay(product.updated)}</td>
                 <td className="nowrap">{formatDay(product.disabled)}</td>
                 <td className="nowrap">{formatDay(product.published)}</td>
+                <td className="number">{formatRemaining(product.expires)}</td>
                 <td className="number">{product.views}</td>
               </tr>
             ))}
