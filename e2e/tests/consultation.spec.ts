@@ -89,6 +89,42 @@ test.describe("Consultation", () => {
     await expect(page.getByRole("heading", { name: /Une erreur est survenue/ })).toHaveCount(0)
   })
 
+  test("la recherche n'affiche pas d'erreur quand une annonce n'a pas de ville ou pas de titre", async ({ page }) => {
+    const hit = {
+      created: 1700000000000,
+      price: 500,
+      address: "1 Place du Capitole, 31000 Toulouse",
+      _geoloc: { lat: 43.6047, lng: 1.4442 },
+      dpt: "31",
+      description: "Annonce ancienne",
+      photo: "/logo.svg",
+      producer: "Ferme ancienne",
+    }
+    await page.route("**/1/indexes/*/queries*", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          results: [
+            {
+              hits: [
+                { ...hit, objectID: "sansville", uid: "prod-1", title: "Courges d'automne", placeId: "place-1" },
+                { ...hit, objectID: "sanstitre", uid: "prod-2", city: "Toulouse", placeId: "place-2" },
+              ],
+            },
+          ],
+        }),
+      })
+    })
+    await page.goto("/recherche?what=")
+    await expect(page.getByRole("heading", { name: "Les producteurs près de chez vous" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Courges d'automne" })).toBeVisible()
+    // l'adresse se fait sans le morceau qui manque
+    await expect(page.locator("a[href='/annonce/courges-d-automne-sansville']").first()).toBeVisible()
+    await expect(page.locator("a[href='/annonce/toulouse-sanstitre']").first()).toBeVisible()
+    await expect(page.getByRole("heading", { name: /Une erreur est survenue/ })).toHaveCount(0)
+  })
+
   test("le filtre bio n'affiche que des annonces bio", async ({ page }) => {
     await page.goto(`${SEARCH_URL}&bio=1`)
     await expect(page.getByRole("heading", { name: "Les producteurs près de chez vous" })).toBeVisible()
