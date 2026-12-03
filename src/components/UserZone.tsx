@@ -94,7 +94,7 @@ const UserZone = () => {
   return (
     <Dropdown ref={ref}>
       <Placeholder>{title}</Placeholder>
-      <ProducerButton $variant="white" onClick={() => setOpen(!open)} $open={open}>
+      <ProducerButton $variant="white" onClick={() => setOpen(!open)} $open={open} aria-label="Mon compte">
         {title}
         {open && (
           <Menu>

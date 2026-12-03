@@ -19,6 +19,7 @@ import { useRouter } from "next/router"
 import { transparentize } from "polished"
 import { FC } from "react"
 import Loader from "src/components/Loader"
+import { RegionsList } from "src/components/RegionsMenu"
 import { COLORS, SIZES, USER_ROLE } from "src/constants"
 import { useUser } from "src/helpers/auth"
 import { getName } from "src/helpers/user"
@@ -86,6 +87,8 @@ const ListItemLink: FC<LinkProps> = ({ href, children }) => {
 
 const Menu = () => {
   const { loading, authUser, user, signout } = useUser()
+  const { pathname } = useRouter()
+  const isHome = pathname === "/"
 
   if (loading || (authUser && !user)) {
     return (
@@ -158,6 +161,13 @@ const Menu = () => {
               <ListItemText>Harmonisation des tags</ListItemText>
             </ListItemLink>
           </List>
+        </>
+      )}
+      {isHome && (
+        <>
+          <Divider />
+          <AdminTitle>Régions</AdminTitle>
+          <RegionsList />
         </>
       )}
       <Divider />

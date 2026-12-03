@@ -4,21 +4,25 @@ import SearchIcon from "@mui/icons-material/Search"
 import IconButton from "@mui/material/IconButton"
 import SwipeableDrawer from "@mui/material/SwipeableDrawer"
 import { useRouter } from "next/router"
+import { mix } from "polished"
 import { useEffect, useState } from "react"
 import LogoSvg from "src/assets/logo.svg"
 import Link, { ButtonLink } from "src/components/Link"
 import Menu from "src/components/Menu"
+import RegionsMenu from "src/components/RegionsMenu"
 import SearchBar from "src/components/SearchBar"
 import UserZone from "src/components/UserZone"
 import { COLORS, LAYOUT, SIZES, USER_ROLE } from "src/constants"
 import { useUser } from "src/helpers/auth"
 
-const Container = styled.header`
+// Accueil ($green) : même vert pâle que le fond des pages d'aide (COLORS.background.success), rendu opaque
+// pour que la page ne transparaisse pas sous le header fixe
+const Container = styled.header<{ $green?: boolean }>`
   position: fixed;
   top: 0;
   width: 100%;
   z-index: 100;
-  background-color: ${COLORS.white};
+  background-color: ${({ $green }) => ($green ? mix(0.1, COLORS.green, COLORS.white) : COLORS.white)};
   box-shadow: 0px 3px 3px ${COLORS.shadow.light};
 `
 const Content = styled.div`
@@ -27,7 +31,11 @@ const Content = styled.div`
   align-items: center;
   height: var(--header-height);
 `
+// Au-dessus du menu des régions (rendu après, sur l'accueil) : le menu du compte et les suggestions de recherche
+// qui en débordent restent devant la ligne des régions et reçoivent les clics
 const Desktop = styled(Content)`
+  position: relative;
+  z-index: 2;
   padding: 0 32px;
   @media (max-width: ${LAYOUT.mobile}px) {
     display: none;
@@ -85,7 +93,18 @@ const Cta = styled(ButtonLink)`
 
 const ENV = process.env.NEXT_PUBLIC_VERCEL_ENV || "development"
 
-const Header = () => {
+const EnvLabel = styled.span`
+  margin-left: 16px;
+  color: ${COLORS.muted};
+  font-size: ${SIZES.small}px;
+`
+
+interface Props {
+  // Page d'accueil : logo, recherche et menu des régions dans le header
+  regionsMenu?: boolean
+}
+
+const Header = ({ regionsMenu }: Props) => {
   const { pathname, events } = useRouter()
   const [openMenu, setOpen] = useState(false)
   const { user } = useUser()
@@ -99,15 +118,16 @@ const Header = () => {
   }, [events])
 
   return (
-    <Container>
+    <Container $green={regionsMenu}>
       <Desktop>
-        {isHome ? (
+        {isHome && !regionsMenu ? (
           <Spacer>{ENV !== "production" ? ENV : null}</Spacer>
         ) : (
           <>
             <Link href="/">
               <Logo />
             </Link>
+            {isHome && ENV !== "production" && <EnvLabel>{ENV}</EnvLabel>}
             <Middle>
               <SearchBar compact />
             </Middle>
@@ -121,6 +141,7 @@ const Header = () => {
 
         <UserZone />
       </Desktop>
+      {regionsMenu && <RegionsMenu />}
       <Mobile>
         <IconButton onClick={() => setOpen(!openMenu)}>
           <MenuIcon titleAccess="Menu" />

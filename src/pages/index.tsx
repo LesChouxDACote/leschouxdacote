@@ -2,12 +2,14 @@ import NextLink from "next/link"
 import { LinkButton } from "src/components/Button"
 import HomeHero from "src/components/HomeHero"
 import { CallToAction, Feature, Features, LandingSection, Lead, SecondaryLine, Steps } from "src/components/Landing"
+import PopularProducts from "src/components/PopularProducts"
 import Layout from "src/layout"
 
 const HomePage = () => {
   return (
-    <Layout bgImage>
+    <Layout regionsMenu>
       <HomeHero />
+      <PopularProducts />
 
       <LandingSection>
         <Lead>

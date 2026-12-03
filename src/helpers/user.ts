@@ -8,6 +8,13 @@ export const isFollowed = (producerUid: string, currentUser: User | null) => {
   return Boolean(currentUser.followedProducers[producerUid])
 }
 
+// Département d'une adresse (« 1 Pl. du Capitole, 31000 Toulouse » → « 31 »), comme getDpt pour les annonces :
+// les deux premiers chiffres du code postal
+export const getDptFromAddress = (address?: string | null) => {
+  const postCode = address?.match(/\b\d{5}\b/)
+  return postCode ? postCode[0].slice(0, 2) : null
+}
+
 export const getName = (user: User | null) => {
   if (!user) {
     return ""
