@@ -37,11 +37,13 @@ export interface DashboardProduct {
   title: string
   city: string // pour l'adresse lisible de l'annonce
   producer: string
+  producerId: string // uid du producteur, pour le lien vers sa page
   views: number
   created: number // timestamp ms
   updated: number | null // dernière modification
   disabled: number | null // dernière désactivation (absente sur les anciennes annonces)
   published: number | null // dernière mise en ligne (null si désactivée)
+  expires: number | null // fin de publication (null si désactivée)
   status: DashboardProductStatus
 }
 

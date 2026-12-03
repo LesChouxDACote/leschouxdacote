@@ -38,11 +38,13 @@ const toDashboardProduct = (product: ApiProduct, now: number): DashboardProduct 
     title: product.title,
     city: product.city ?? "",
     producer: product.producer,
+    producerId: product.uid,
     views: product.views ?? 0,
     created: toMillis(product.created) ?? 0,
     updated: toMillis(product.updated),
     disabled: toMillis(product.disabled),
     published: toMillis(product.published),
+    expires,
     status: getProductStatus(expires, now),
   }
 }

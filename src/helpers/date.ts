@@ -76,6 +76,15 @@ export const getSlotDayLabel = (date: Date | number, now = new Date()): "Aujourd
 // Annonce en ligne : publiée jusqu'à une date à venir (expires à null = désactivée), comme dans « Mes annonces ».
 export const isProductActive = (expires: number | null | undefined, now: number) => (expires ? expires > now : false)
 
+// Jours de publication restants d'une annonce en ligne (jours du calendrier, 0 si elle se termine aujourd'hui) ;
+// null si elle n'est plus en ligne.
+export const getRemainingDays = (expires: number | null | undefined, now: number = Date.now()): number | null => {
+  if (!isProductActive(expires, now)) {
+    return null
+  }
+  return Math.max(0, differenceInCalendarDays(expires as number, now))
+}
+
 // Nombre de jours pouvant encore être ajoutés à une annonce sans dépasser MAX_PUBLICATION_DAYS jours au total.
 export const getMaxAdditionalDays = (expires: number | null | undefined, now: number = Date.now()) => {
   if (!isProductActive(expires, now)) {
