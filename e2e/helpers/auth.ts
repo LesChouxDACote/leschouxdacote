@@ -13,13 +13,15 @@ export async function login(page: Page, role: Role) {
 }
 
 export async function openUserMenu(page: Page) {
-  // Sur l'accueil, le header (desktop) ne contient ni barre de recherche ni logo : le bouton
-  // du menu utilisateur est le seul bouton du header une fois connecté.
+  // Le header de l'accueil contient aussi la recherche (bouton loupe) et le menu des régions : le menu
+  // utilisateur est visé par son nom accessible. « Mon profil » est attendu dans le header, le tiroir
+  // mobile (caché sur desktop) en ayant une copie.
   await page.goto("/")
-  const menuButton = page.locator("header").getByRole("button").first()
+  const header = page.locator("header")
+  const menuButton = header.getByRole("button", { name: "Mon compte" })
   await expect(menuButton).toBeVisible()
   await menuButton.click()
-  await page.getByText("Mon profil").first().waitFor()
+  await header.getByText("Mon profil").first().waitFor()
 }
 
 export async function logout(page: Page) {

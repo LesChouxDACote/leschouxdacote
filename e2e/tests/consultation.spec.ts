@@ -6,20 +6,83 @@ import { expect, test } from "@playwright/test"
 const SEARCH_URL = "/recherche?ll=43.6047,1.4442"
 
 test.describe("Consultation", () => {
-  test("l'accueil affiche le titre, la barre de recherche et le filtre bio", async ({ page }) => {
+  test("l'accueil affiche le titre, et la barre de recherche et le filtre bio dans le header", async ({ page }) => {
     await page.goto("/")
     await expect(
       page.getByRole("heading", { name: "Vente directe : Le circuit plus court des produits alimentaires" }),
     ).toBeVisible()
-    await expect(page.getByPlaceholder("Que recherchez-vous ?")).toBeVisible()
-    await expect(page.getByPlaceholder("Où ?")).toBeVisible()
-    // Apostrophe droite dans ce libellé.
-    await expect(page.getByText("Uniquement des produits Bio ou issus de l'Agriculture raisonnée")).toBeVisible()
+    // Sur grand écran, la recherche de l'accueil est celle du header (celle de la page est masquée).
+    const header = page.getByRole("banner")
+    await expect(header.getByPlaceholder("Que recherchez-vous ?")).toBeVisible()
+    await expect(header.getByPlaceholder("Où ?")).toBeVisible()
+    await expect(header.getByText("Bio & raisonnée")).toBeVisible()
+  })
+
+  test("le menu des régions de l'accueil ouvre la recherche d'un département", async ({ page }) => {
+    await page.goto("/")
+    const regions = page.getByRole("navigation", { name: "Régions" })
+    // Chaque région a son produit typique (nom au survol), et les 14 régions tiennent sur deux lignes de 7
+    const buttons = regions.getByRole("button")
+    await expect(buttons).toHaveCount(14)
+    for (const button of await buttons.all()) {
+      await expect(button.locator("span[title]")).toHaveText(/\S/u)
+    }
+    const tops = await buttons.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top))
+    expect(new Set(tops.slice(0, 7)).size).toBe(1)
+    expect(new Set(tops.slice(7)).size).toBe(1)
+    expect(tops[7]).toBeGreaterThan(tops[0])
+    await regions.getByRole("button", { name: "Occitanie" }).click()
+    await regions.getByRole("link", { name: /Haute-Garonne/ }).click()
+    await expect(page).toHaveURL(/\/recherche\?/)
+    const url = new URL(page.url())
+    expect(url.searchParams.get("where")).toBe("Haute-Garonne")
+    expect(url.searchParams.get("type")).toBe("dpt")
+    expect(url.searchParams.get("ll")).toMatch(/^43\.\d+,1\.\d+$/)
+    await expect(page.getByRole("heading", { name: "Les producteurs près de chez vous" })).toBeVisible()
+  })
+
+  test("les annonces les plus vues sont triées par vues, sans coordonnées du producteur", async ({ request }) => {
+    const all = await request.get("/api/popular")
+    expect(all.ok()).toBe(true)
+    const france = await all.json()
+    expect(france.scope).toBe("france")
+    expect(france.products.length).toBeLessThanOrEqual(10)
+    const views = france.products.map((product: { views?: number | null }) => product.views ?? 0)
+    expect(views).toEqual([...views].sort((a: number, b: number) => b - a))
+    for (const product of france.products) {
+      expect(product).not.toHaveProperty("email")
+      expect(product).not.toHaveProperty("phone")
+      expect(product).not.toHaveProperty("slots")
+    }
+
+    // Un département ou une position : toujours complété (environs, puis France) jusqu'à 10 annonces,
+    // sans doublon ; les annonces du département viennent en tête.
+    const expected = Math.min(10, france.products.length)
+    for (const dpt of ["57", "31"]) {
+      const local = await (await request.get(`/api/popular?dpt=${dpt}`)).json()
+      expect(["dpt", "near", "france"]).toContain(local.scope)
+      expect(local.products).toHaveLength(expected)
+      const ids = local.products.map((product: { objectID: string }) => product.objectID)
+      expect(new Set(ids).size).toBe(ids.length)
+      if (local.scope === "dpt") {
+        const inDpt = local.products.map((product: { dpt?: unknown }) => String(product.dpt) === dpt)
+        const firstOther = inDpt.indexOf(false)
+        if (firstOther !== -1) {
+          expect(inDpt.slice(firstOther)).not.toContain(true)
+        }
+      }
+    }
+    const near = await (await request.get("/api/popular?ll=49.12,6.17")).json()
+    expect(near.products).toHaveLength(expected)
+
+    // Une position illisible est ignorée : toute la France.
+    const invalid = await (await request.get("/api/popular?ll=abc")).json()
+    expect(invalid.scope).toBe("france")
   })
 
   test("la recherche de mots-clés propose des suggestions", async ({ page }) => {
     await page.goto("/")
-    const what = page.getByPlaceholder("Que recherchez-vous ?")
+    const what = page.getByRole("banner").getByPlaceholder("Que recherchez-vous ?")
     await what.click()
     await what.fill("légume")
     // Suggestions de tags (mêmes classes CSS que Google Places).

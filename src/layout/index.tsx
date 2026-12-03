@@ -34,23 +34,33 @@ const MainColumn = styled.main`
   }
 `
 
+// Page avec le menu des régions sous le header (accueil) : le contenu descend d'autant, sauf en mobile
+// où le menu passe dans le tiroir. La hauteur réelle est posée par RegionsMenu, 76px (deux lignes) par défaut.
+const WithRegions = styled(Empty)`
+  padding-top: calc(var(--header-height) + var(--regions-height, 76px));
+  @media (max-width: ${LAYOUT.mobile}px) {
+    padding-top: var(--header-height);
+  }
+`
+
 interface Props {
   bgImage?: boolean
   fullWidth?: boolean
   loading?: boolean
+  regionsMenu?: boolean
   children: React.ReactNode
 }
 
-const Layout: FC<Props & SEOProps> = ({ bgImage, fullWidth, loading, children, ...props }) => {
+const Layout: FC<Props & SEOProps> = ({ bgImage, fullWidth, loading, regionsMenu, children, ...props }) => {
   const { wait } = useUser()
 
-  const Container = bgImage ? Background : Empty
+  const Container = bgImage ? Background : regionsMenu ? WithRegions : Empty
   const Main = fullWidth ? "main" : MainColumn
 
   return (
     <>
       <SEO {...props} />
-      <Header />
+      <Header regionsMenu={regionsMenu} />
       <Container>
         <Main>{loading || wait ? <Loading /> : children}</Main>
       </Container>

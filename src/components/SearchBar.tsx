@@ -289,7 +289,7 @@ const SearchBar = ({ className, compact }: Props) => {
         <CompactBioSwitchLabelContainer>
           <BioSwitchLabel
             control={<CustomSwitch name="bio" />}
-            label="Bio & raisonné"
+            label="Bio & raisonnée"
             title={BIO_LABEL}
             checked={Boolean(query.bio)}
             onChange={handleBioChange}

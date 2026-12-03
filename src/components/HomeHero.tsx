@@ -1,19 +1,11 @@
 import styled from "@emotion/styled"
-import LogoSvg from "src/assets/logo.svg"
 import SearchBar, { BioSwitchLabelContainer } from "src/components/SearchBar"
 import { COLORS, LAYOUT, RADIUS, SIZES } from "src/constants"
 
-// Haut de la page d'accueil (logo, titre, introduction, recherche), suivi de la présentation (src/components/Landing)
+// Haut de la page d'accueil (titre, introduction, recherche), suivi de la présentation (src/components/Landing).
+// Le logo et la recherche sont dans le header ; la recherche de la page ne s'affiche que là où le header masque
+// la sienne (en dessous de LAYOUT.tablet, cf. Middle dans src/layout/header.tsx).
 
-const Logo = styled(LogoSvg)`
-  display: block;
-  margin: 2vh auto;
-  max-width: 500px;
-  @media (max-width: ${LAYOUT.mobile}px) {
-    margin: 0 auto;
-    width: 100%;
-  }
-`
 const Title = styled.h1`
   text-align: center;
   font-size: ${SIZES.title}px;
@@ -38,6 +30,9 @@ const Introduction = styled.p`
 const SearchGroup = styled(SearchBar)`
   margin: 5vh auto;
   text-align: center;
+  @media (min-width: ${LAYOUT.tablet + 1}px) {
+    display: none;
+  }
 
   input {
     padding: 16px 32px;
@@ -96,7 +91,6 @@ const SearchGroup = styled(SearchBar)`
 
 const HomeHero = () => (
   <>
-    <Logo />
     <Title>Vente directe : Le circuit plus court des produits alimentaires</Title>
     <Introduction>
       <strong>Producteurs de produits alimentaires</strong>, augmentez vos <strong>ventes directes</strong> en publiant
