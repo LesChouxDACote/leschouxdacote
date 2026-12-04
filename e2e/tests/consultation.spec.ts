@@ -18,7 +18,7 @@ test.describe("Consultation", () => {
     await expect(header.getByText("Bio & raisonnée")).toBeVisible()
   })
 
-  test("le menu des régions de l'accueil ouvre la recherche d'un département", async ({ page }) => {
+  test("le menu des régions de l'accueil ouvre la page d'un département", async ({ page }) => {
     await page.goto("/")
     const regions = page.getByRole("navigation", { name: "Régions" })
     // Chaque région a son produit typique (nom au survol), et les 14 régions tiennent sur deux lignes de 7
@@ -33,12 +33,51 @@ test.describe("Consultation", () => {
     expect(tops[7]).toBeGreaterThan(tops[0])
     await regions.getByRole("button", { name: "Occitanie" }).click()
     await regions.getByRole("link", { name: /Haute-Garonne/ }).click()
+    await expect(page).toHaveURL(/\/producteurs-locaux\/haute-garonne-31$/)
+    await expect(page.getByRole("heading", { level: 1, name: "Producteurs locaux en Haute-Garonne (31)" })).toBeVisible()
+    const canonical = await page.locator("link[rel='canonical']").getAttribute("href")
+    expect(new URL(canonical as string).pathname).toBe("/producteurs-locaux/haute-garonne-31")
+    const jsonLd = JSON.parse((await page.locator("script[type='application/ld+json']").textContent()) as string)
+    expect(jsonLd["@type"]).toBe("BreadcrumbList")
+
+    // « Voir sur la carte » : la recherche centrée sur le département, comme le faisait le menu
+    await page.getByRole("link", { name: "Voir sur la carte" }).click()
     await expect(page).toHaveURL(/\/recherche\?/)
     const url = new URL(page.url())
     expect(url.searchParams.get("where")).toBe("Haute-Garonne")
     expect(url.searchParams.get("type")).toBe("dpt")
     expect(url.searchParams.get("ll")).toMatch(/^43\.\d+,1\.\d+$/)
     await expect(page.getByRole("heading", { name: "Les producteurs près de chez vous" })).toBeVisible()
+  })
+
+  test("la page d'un département inconnu répond 404", async ({ page }) => {
+    const response = await page.goto("/producteurs-locaux/test-e2e-inexistant-999")
+    expect(response?.status()).toBe(404)
+  })
+
+  test("les départements qui ont des annonces sont dans le plan du site et indexables", async ({ page, request }) => {
+    const sitemap = await (await request.get("/sitemap.xml")).text()
+    const locs = [...sitemap.matchAll(/<loc>([^<]*\/producteurs-locaux\/[^<]+)<\/loc>/g)].map(([, loc]) => loc)
+    expect(locs.length).toBeGreaterThan(0)
+
+    // une page du plan a des annonces en ligne, et n'est donc pas cachée aux moteurs de recherche
+    await page.goto(new URL(locs[0]).pathname)
+    await expect(page.getByRole("heading", { level: 2, name: /annonces? en ligne/ })).toBeVisible()
+    await expect(page.locator("meta[name='robots']")).toHaveCount(0)
+    await expect(page.locator("a[href^='/annonce/']").first()).toBeVisible()
+  })
+
+  test("un département sans annonce propose ses voisins, sans être indexé", async ({ page, request }) => {
+    // un département absent du plan du site n'a aucune annonce en ligne
+    const sitemap = await (await request.get("/sitemap.xml")).text()
+    const candidates = ["mayotte-976", "guyane-973", "territoire-de-belfort-90", "lozere-48", "creuse-23"]
+    const slug = candidates.find((item) => !sitemap.includes(`/producteurs-locaux/${item}<`))
+    test.skip(!slug, "tous les départements de la liste ont des annonces")
+    await page.goto(`/producteurs-locaux/${slug}`)
+    await expect(page.getByText("Pas encore d'annonce dans ce département.")).toBeVisible()
+    await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", /noindex/)
+    await expect(page.getByRole("heading", { name: /^Autres départements/ })).toBeVisible()
+    await expect(page.locator("a[href='/inscription']").filter({ hasText: "Publiez gratuitement" })).toBeVisible()
   })
 
   test("les annonces les plus vues sont triées par vues, sans coordonnées du producteur", async ({ request }) => {

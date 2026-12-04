@@ -1,12 +1,16 @@
-// Régions et départements de France (menu des régions de la page d'accueil).
+// Régions et départements de France (menu des régions de la page d'accueil, pages « Producteurs locaux en … »).
 // Coordonnées : préfecture de chaque département, pour une recherche « Où ? » centrée sur le département,
 // comme quand Google Places renvoie un département (cf. SearchBar).
+
+import { slugify } from "src/helpers/url"
 
 export interface Department {
   code: string
   name: string
   lat: number
   lng: number
+  // segment d'adresse de la page du département : nom sans accents puis code (« gironde-33 », « corse-du-sud-2a »)
+  slug: string
 }
 
 // Produit alimentaire typique de la région, affiché devant son nom (emoji, nom du produit au survol)
@@ -38,7 +42,13 @@ const PRODUCTS: Record<string, RegionProduct> = {
   "Outre-mer": { emoji: "🍍", label: "Ananas" },
 }
 
-const dpt = (code: string, name: string, lat: number, lng: number): Department => ({ code, name, lat, lng })
+const dpt = (code: string, name: string, lat: number, lng: number): Department => ({
+  code,
+  name,
+  lat,
+  lng,
+  slug: slugify(`${name} ${code}`),
+})
 
 const REGION_LIST: Omit<Region, "product">[] = [
   {
@@ -224,6 +234,45 @@ export const getDepartmentCenter = (code: string): { lat: number; lng: number } 
     }
   }
   return null
+}
+
+export const DEPARTMENTS: Department[] = REGIONS.flatMap(({ departments }) => departments)
+
+export const getDepartmentBySlug = (slug: string) => DEPARTMENTS.find((department) => department.slug === slug) ?? null
+
+export const getDepartmentByCode = (code: string) => DEPARTMENTS.find((department) => department.code === code) ?? null
+
+export const getDepartmentRegion = (code: string) =>
+  REGIONS.find(({ departments }) => departments.some((department) => department.code === code)) ?? null
+
+// Page « Producteurs locaux en … » d'un département
+export const getDepartmentPath = ({ slug }: Pick<Department, "slug">) => `/producteurs-locaux/${slug}`
+
+// Département d'une annonce : son champ `dpt`, enregistré en texte (« 01 », « 2A », « 974 ») ou, sur d'anciennes
+// annonces, en nombre (1 pour l'Ain). Null si absent ou inconnu.
+export const normalizeDepartmentCode = (value: string | number | null | undefined): string | null => {
+  if (value == null) {
+    return null
+  }
+  const text = String(value).trim().toUpperCase()
+  const code = /^\d$/.test(text) ? `0${text}` : text
+  return getDepartmentByCode(code) ? code : null
+}
+
+// Département d'une adresse française d'après son code postal : trois chiffres outre-mer (« 97400 » → « 974 »),
+// 200xx-201xx en Corse-du-Sud, 202xx-206xx en Haute-Corse, sinon les deux premiers chiffres. Null si inconnu.
+export const getDepartmentCodeFromAddress = (address?: string | null): string | null => {
+  const postCode = address?.match(/\b\d{5}\b/)?.[0]
+  if (!postCode) {
+    return null
+  }
+  if (postCode.startsWith("97")) {
+    return normalizeDepartmentCode(postCode.slice(0, 3))
+  }
+  if (postCode.startsWith("20")) {
+    return Number(postCode.slice(0, 3)) <= 201 ? "2A" : "2B"
+  }
+  return normalizeDepartmentCode(postCode.slice(0, 2))
 }
 
 // Recherche d'un département : même requête que SearchBar quand Google Places renvoie un département

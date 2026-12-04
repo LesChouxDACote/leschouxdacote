@@ -2,6 +2,7 @@ import { GetServerSideProps } from "next"
 import { getServerSideSitemapLegacy, ISitemapField } from "next-sitemap"
 import { SSR_CACHE_HEADER } from "src/constants"
 import { getHelpHref, HELP_TOPICS } from "src/constants/aide"
+import { DEPARTMENTS, getDepartmentPath, normalizeDepartmentCode } from "src/constants/regions"
 import { firestore, getObject } from "src/helpers-api/firebase"
 import { isProductActive } from "src/helpers/date"
 import { getProductPath, getSiteUrl } from "src/helpers/url"
@@ -48,16 +49,30 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
 
   // Annonces en ligne seulement : une annonce expirée ou désactivée n'est pas proposée aux moteurs de recherche
   const now = Date.now()
+  const activeDepartments = new Set<string>()
   productsSnapshot.forEach((doc) => {
     const product = getObject(doc) as Product
     if (!isProductActive(product.expires, now)) {
       return
+    }
+    const departmentCode = normalizeDepartmentCode(product.dpt)
+    if (departmentCode) {
+      activeDepartments.add(departmentCode)
     }
     fields.push({
       loc: URL + getProductPath({ objectID: doc.id, title: product.title ?? "", city: product.city ?? "" }),
       changefreq: "daily",
       lastmod: new Date(product.updated || product.created).toISOString(),
       priority: 1.0,
+    })
+  })
+
+  // Pages « Producteurs locaux en … » des départements qui ont au moins une annonce en ligne (les autres sont en noindex)
+  DEPARTMENTS.filter(({ code }) => activeDepartments.has(code)).forEach((department) => {
+    fields.push({
+      loc: URL + getDepartmentPath(department),
+      changefreq: "daily",
+      priority: 0.9,
     })
   })
 

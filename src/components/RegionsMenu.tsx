@@ -9,9 +9,10 @@ import NextLink from "next/link"
 import { useRouter } from "next/router"
 import { useEffect, useRef, useState } from "react"
 import { COLORS, LAYOUT, RADIUS, SIZES } from "src/constants"
-import { getDepartmentSearchQuery, REGIONS, type RegionProduct } from "src/constants/regions"
+import { getDepartmentPath, REGIONS, type RegionProduct } from "src/constants/regions"
 
-// Menu des régions de la page d'accueil : une région ouvre ses départements, un département ouvre la recherche
+// Menu des régions de la page d'accueil : une région ouvre ses départements, un département ouvre sa page
+// « Producteurs locaux en … »
 
 const Nav = styled.nav`
   position: relative;
@@ -186,7 +187,7 @@ const RegionsMenu = () => {
             <Departments>
               {region.departments.map((department) => (
                 <li key={department.code}>
-                  <NextLink href={{ pathname: "/recherche", query: getDepartmentSearchQuery(department) }}>
+                  <NextLink href={getDepartmentPath(department)}>
                     {department.name}
                     <Code>({department.code})</Code>
                   </NextLink>
@@ -221,7 +222,7 @@ export const RegionsList = () => {
                 <ListItemButton
                   key={department.code}
                   component={NextLink}
-                  href={{ pathname: "/recherche", query: getDepartmentSearchQuery(department) }}
+                  href={getDepartmentPath(department)}
                   sx={{ pl: 4 }}
                 >
                   <ListItemText>
