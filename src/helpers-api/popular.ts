@@ -70,7 +70,8 @@ const getBarycenter = (products: ProductEncoded[]): LatLng | null => {
 
 // Paliers : le département (ou les environs d'une position), puis les environs du département,
 // puis toute la France ; chacun trié par vues, sans doublon, jusqu'à `limit` annonces.
-// `scope` est le palier de la première annonce.
+// `scope` est le palier le plus large présent dans la sélection (celui de la dernière annonce retenue) :
+// le titre "dans votre département" n'est affiché que si toutes les annonces en viennent.
 export const getPopularProducts = (
   products: ProductEncoded[],
   { dpt, ll }: PopularFilter,
@@ -102,7 +103,7 @@ export const getPopularProducts = (
       }
       seen.add(product.objectID)
       selection.push(product)
-      scope = scope || tier.scope
+      scope = tier.scope
     }
   }
   return {
