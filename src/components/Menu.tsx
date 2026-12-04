@@ -5,7 +5,6 @@ import CollectionsIcon from "@mui/icons-material/Collections"
 import DashboardIcon from "@mui/icons-material/Dashboard"
 import EventNoteIcon from "@mui/icons-material/EventNote"
 import FileDownloadIcon from "@mui/icons-material/FileDownload"
-import LocalOfferIcon from "@mui/icons-material/LocalOffer"
 import LoginIcon from "@mui/icons-material/Login"
 import LogoutIcon from "@mui/icons-material/Logout"
 import MailIcon from "@mui/icons-material/Mail"
@@ -155,10 +154,6 @@ const Menu = () => {
             <ListItemLink href="/csv-export">
               <FileDownloadIcon />
               <ListItemText>Export des CSVs</ListItemText>
-            </ListItemLink>
-            <ListItemLink href="/harmonisation-tags">
-              <LocalOfferIcon />
-              <ListItemText>Harmonisation des tags</ListItemText>
             </ListItemLink>
           </List>
         </>
