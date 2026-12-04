@@ -68,6 +68,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<ApiResponse<Reg
       }
       user.phone = normalizeNumber(user.phone)
       user.alertsExpired = true
+      user.alertsReport = true
     }
     if (!user.nocheck) {
       delete user.nocheck

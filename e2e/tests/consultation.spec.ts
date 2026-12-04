@@ -444,4 +444,20 @@ test.describe("Consultation", () => {
     await expect(page.getByRole("heading", { name: "Désinscription des actualités" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Confirmer ma désinscription" })).toBeVisible()
   })
+
+  test("la remise en ligne refuse un lien invalide, sans prolonger l'annonce", async ({ page, request }) => {
+    const refused = await request.post("/api/relaunch", { data: { e: "exemple", p: "exemple", d: 30, t: "jeton" } })
+    expect(refused.status()).toBe(200)
+    expect(await refused.json()).toEqual({ status: "invalid" })
+
+    await page.goto("/remise-en-ligne?e=exemple&p=exemple&d=30&t=jeton")
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/)
+    await expect(page.getByRole("heading", { name: "Remettre mon annonce en ligne" })).toBeVisible()
+    await expect(page.getByText("Ce lien est invalide, ou l'annonce n'existe plus.")).toBeVisible()
+  })
+
+  test("l'exemple d'e-mail de relance est refusé sans compte administrateur", async ({ request }) => {
+    const response = await request.post("/api/relaunch-sample", { data: { type: "reminder" } })
+    expect(response.status()).toBe(403)
+  })
 })

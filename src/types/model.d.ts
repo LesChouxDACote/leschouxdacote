@@ -62,9 +62,23 @@ interface Producer extends BaseUser {
   description: string
   phone: string
   followers?: Record<string, Follower>
-  alertsExpired?: boolean
+  alertsExpired?: boolean // fin d'annonce, rappel avant la fin et relances après
+  alertsReport?: boolean // bilan mensuel
 }
 type User = Buyer | Producer
+
+// E-mail de relance envoyé à un producteur. Firestore collection "producerEmails" (top-level : refusée par défaut
+// dans firestore.rules, lue et écrite uniquement par le SDK admin). Sert au suivi du tableau de bord.
+interface ProducerEmail {
+  objectID: string
+  type: import("src/constants/relaunch").ProducerEmailType
+  uid: string // producteur
+  products: string[] // annonces proposées à la remise en ligne
+  sent: number // timestamp in ms
+  clickedAt?: number | null // premier clic sur un lien de l'e-mail
+  republished?: Record<string, { at: number; days: number }> // annonce → remise en ligne depuis cet e-mail
+  views?: Record<string, number> // bilan mensuel : vues de chaque annonce au moment de l'envoi
+}
 
 // Buyer reservation on a product slot. Firestore collection "bookings" (top-level: denied by
 // default in firestore.rules, read/written only through /api/reservation). Never stored in the

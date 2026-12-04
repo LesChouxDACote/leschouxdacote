@@ -47,6 +47,26 @@ export interface DashboardProduct {
   status: DashboardProductStatus
 }
 
+// Relances des producteurs (collection producerEmails), par mois et par type d'e-mail
+export interface DashboardRelaunchMonth {
+  month: string // "2026-12"
+  type: import("src/constants/relaunch").ProducerEmailType
+  sent: number // e-mails envoyés
+  clicked: number // e-mails dont un lien a été ouvert
+  products: number // annonces proposées à la remise en ligne
+  republished: number // annonces remises en ligne depuis ces e-mails
+  durations: Record<string, number> // nombre de jours choisis → remises en ligne
+}
+
+export interface DashboardRelaunchProducer {
+  uid: string
+  name: string
+  received: number
+  clicked: number
+  republished: number
+  lastRepublished: number | null // timestamp ms
+}
+
 export interface DashboardResponse {
   slots: {
     upcoming: number
@@ -58,4 +78,8 @@ export interface DashboardResponse {
     producers: DashboardProducerFollows[] // du plus suivi au moins suivi
   }
   products: DashboardProduct[] // toutes les annonces, de la plus vue à la moins vue
+  relaunch: {
+    months: DashboardRelaunchMonth[] // du mois le plus récent au plus ancien, puis dans l'ordre des types
+    producers: DashboardRelaunchProducer[] // producteurs ayant reçu au moins un e-mail, les moins réactifs d'abord
+  }
 }

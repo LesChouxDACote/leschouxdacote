@@ -1,10 +1,17 @@
 import styled from "@emotion/styled"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
 import { Button } from "src/components/Button"
+import { ValidationError } from "src/components/Form"
 import Link from "src/components/Link"
 import Loader from "src/components/Loader"
 import { Text } from "src/components/Text"
 import { COLORS, LAYOUT, RADIUS, SIZES } from "src/constants"
+import {
+  PRODUCER_EMAIL_LABELS,
+  PRODUCER_EMAIL_TYPES,
+  type ProducerEmailType,
+  RELAUNCH_DURATIONS,
+} from "src/constants/relaunch"
 import api from "src/helpers/api"
 import { useUser } from "src/helpers/auth"
 import {
@@ -12,10 +19,13 @@ import {
   DASHBOARD_LIST_SIZE,
   DASHBOARD_PRODUCTS_SIZE,
   filterProducts,
+  formatRate,
   type ProductSortColumn,
   type ProductStatusFilter,
+  type RelaunchSortColumn,
   type SortDirection,
   sortProducts,
+  sortRelaunchProducers,
   splitActive,
 } from "src/helpers/dashboard"
 import { formatDate, formatSlotHeading, getRemainingDays } from "src/helpers/date"
@@ -25,6 +35,7 @@ import type {
   DashboardProducerSlots,
   DashboardProduct,
   DashboardProductStatus,
+  DashboardRelaunchProducer,
   DashboardResponse,
 } from "src/models/Dashboard"
 
@@ -164,6 +175,11 @@ const ListFooter = styled.div`
 `
 const Muted = styled(Text)`
   color: ${COLORS.muted};
+`
+const SubTitle = styled.h3`
+  margin: 25px 0 10px;
+  font-size: ${SIZES.regular}px;
+  font-weight: 500;
 `
 const Center = styled.div`
   text-align: center;
@@ -403,6 +419,182 @@ const ProductsTable = ({ products }: { products: DashboardProduct[] }) => {
   )
 }
 
+const MONTH_NAMES = [
+  "janvier",
+  "février",
+  "mars",
+  "avril",
+  "mai",
+  "juin",
+  "juillet",
+  "août",
+  "septembre",
+  "octobre",
+  "novembre",
+  "décembre",
+]
+const formatMonth = (month: string) => {
+  const [year, index] = month.split("-")
+  return `${MONTH_NAMES[Number(index) - 1] ?? index} ${year}`
+}
+const formatDurations = (durations: Record<string, number>) =>
+  RELAUNCH_DURATIONS.map(({ days, label }) => `${label} : ${durations[days] ?? 0}`).join(" · ")
+
+const RELAUNCH_COLUMNS: { column: RelaunchSortColumn; label: string; number?: boolean }[] = [
+  { column: "name", label: "Producteur" },
+  { column: "received", label: "E-mails reçus", number: true },
+  { column: "clicked", label: "Clics", number: true },
+  { column: "republished", label: "Remises en ligne", number: true },
+  { column: "lastRepublished", label: "Dernière remise en ligne", number: true },
+]
+
+const SampleButtons = () => {
+  const [sending, setSending] = useState<ProducerEmailType | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const sendSample = async (type: ProducerEmailType) => {
+    setSending(type)
+    setMessage(null)
+    try {
+      await api.post("relaunch-sample", { type })
+      setMessage(`Exemple « ${PRODUCER_EMAIL_LABELS[type]} » envoyé à votre adresse.`)
+    } catch (error) {
+      setMessage(error instanceof ValidationError ? error.message : "L'exemple n'a pas pu être envoyé.")
+    } finally {
+      setSending(null)
+    }
+  }
+
+  return (
+    <>
+      <Filters role="group" aria-label="M'envoyer un exemple">
+        {PRODUCER_EMAIL_TYPES.map((type) => (
+          <FilterButton key={type} type="button" onClick={() => sendSample(type)} disabled={sending !== null}>
+            {sending === type ? "Envoi…" : PRODUCER_EMAIL_LABELS[type]}
+          </FilterButton>
+        ))}
+      </Filters>
+      {message && <Muted>{message}</Muted>}
+    </>
+  )
+}
+
+const RelaunchProducersTable = ({ producers }: { producers: DashboardRelaunchProducer[] }) => {
+  const [sort, setSort] = useState<{ column: RelaunchSortColumn; direction: SortDirection } | null>(null)
+  const [expanded, setExpanded] = useState(false)
+
+  const sorted = sort ? sortRelaunchProducers(producers, sort.column, sort.direction) : producers
+  const collapsible = sorted.length > DASHBOARD_LIST_SIZE
+  const visible = expanded || !collapsible ? sorted : sorted.slice(0, DASHBOARD_LIST_SIZE)
+
+  const changeSort = (column: RelaunchSortColumn) =>
+    setSort((current) =>
+      current?.column === column
+        ? { column, direction: current.direction === "asc" ? "desc" : "asc" }
+        : { column, direction: column === "name" ? "asc" : "desc" },
+    )
+
+  return (
+    <>
+      <Table aria-label="Relances par producteur">
+        <thead>
+          <tr>
+            {RELAUNCH_COLUMNS.map(({ column, label, number }) => {
+              const active = sort?.column === column
+              return (
+                <th
+                  key={column}
+                  className={number ? "number" : undefined}
+                  aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+                >
+                  <SortButton type="button" onClick={() => changeSort(column)}>
+                    {label} {active ? (sort.direction === "asc" ? "▲" : "▼") : ""}
+                  </SortButton>
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {visible.map((producer) => (
+            <tr key={producer.uid}>
+              <td>
+                <Link href={`/producteur/${producer.uid}`}>{producer.name}</Link>
+              </td>
+              <td className="number">{producer.received}</td>
+              <td className="number">{producer.clicked}</td>
+              <td className="number">{producer.republished}</td>
+              <td className="number">{formatDay(producer.lastRepublished) || "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      {collapsible && (
+        <ListFooter>
+          <ToggleButton type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+            {expanded ? "Réduire" : `Voir tout (${sorted.length})`}
+          </ToggleButton>
+        </ListFooter>
+      )}
+    </>
+  )
+}
+
+const RelaunchSection = ({ relaunch }: { relaunch: DashboardResponse["relaunch"] }) => (
+  <Section aria-labelledby="relaunch-title">
+    <SectionTitle id="relaunch-title">Relances producteurs</SectionTitle>
+    <Muted>
+      E-mails envoyés aux producteurs pour remettre leurs annonces en ligne : rappel 3 jours avant la fin, fin
+      d&apos;annonce, relances à 1 semaine et à 1 mois, bilan mensuel. Les ouvertures ne sont pas comptées, seulement
+      les clics.
+    </Muted>
+
+    <SubTitle>M&apos;envoyer un exemple</SubTitle>
+    <SampleButtons />
+
+    <SubTitle>Total par mois</SubTitle>
+    {relaunch.months.length === 0 ? (
+      <Text>Aucun e-mail de relance envoyé pour le moment.</Text>
+    ) : (
+      <Table aria-label="Relances par mois">
+        <thead>
+          <tr>
+            <th>Mois</th>
+            <th>E-mail</th>
+            <th className="number">Envoyés</th>
+            <th className="number">Clics</th>
+            <th className="number">Annonces proposées</th>
+            <th className="number">Remises en ligne</th>
+            <th className="number">Part remise en ligne</th>
+            <th>Durées choisies</th>
+          </tr>
+        </thead>
+        <tbody>
+          {relaunch.months.map((row) => (
+            <tr key={`${row.month}_${row.type}`}>
+              <td className="nowrap">{formatMonth(row.month)}</td>
+              <td className="nowrap">{PRODUCER_EMAIL_LABELS[row.type]}</td>
+              <td className="number">{row.sent}</td>
+              <td className="number">{row.clicked}</td>
+              <td className="number">{row.products}</td>
+              <td className="number">{row.republished}</td>
+              <td className="number">{formatRate(row.republished, row.products)}</td>
+              <td className="nowrap">{formatDurations(row.durations)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    )}
+
+    <SubTitle>Par producteur</SubTitle>
+    {relaunch.producers.length === 0 ? (
+      <Text>Aucun producteur relancé pour le moment.</Text>
+    ) : (
+      <RelaunchProducersTable producers={relaunch.producers} />
+    )}
+  </Section>
+)
+
 export const Dashboard = () => {
   const { loading: authLoading } = useUser()
   const [data, setData] = useState<DashboardResponse | null>(null)
@@ -506,6 +698,8 @@ export const Dashboard = () => {
               <SectionTitle>Annonces</SectionTitle>
               <ProductsTable products={data.products} />
             </Section>
+
+            <RelaunchSection relaunch={data.relaunch} />
           </>
         )}
       </Container>

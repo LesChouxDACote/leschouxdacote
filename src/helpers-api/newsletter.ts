@@ -22,7 +22,7 @@ import type { Product, User } from "src/types/model"
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-const getSigningSecret = () =>
+export const getSigningSecret = () =>
   process.env.FIREBASE_PRIVATE_KEY || process.env.MAILJET_PRIVATE_KEY || "leschouxdacote-newsletter-preview"
 
 export const createUnsubscribeToken = (uid: string) =>
