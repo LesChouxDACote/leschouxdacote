@@ -3,7 +3,7 @@ import { badRequest, respond } from "src/helpers-api"
 import { firestore, getToken } from "src/helpers-api/firebase"
 
 interface Payload {
-  type: "expired"
+  type: "expired" | "report"
   value: boolean
 }
 
@@ -20,6 +20,17 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       await firestore.collection("users").doc(token.uid).update({
         alertsExpired: fields.value,
       })
+
+      return respond(res)
+    }
+
+    if (fields.type === "report") {
+      await firestore
+        .collection("users")
+        .doc(token.uid)
+        .update({
+          alertsReport: Boolean(fields.value),
+        })
 
       return respond(res)
     }

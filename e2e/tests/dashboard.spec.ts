@@ -51,4 +51,14 @@ test.describe("Tableau de bord", () => {
     const response = await request.get("/api/dashboard", { headers: { "X-Token": token } })
     expect(response.status()).toBe(403)
   })
+
+  test("les exemples d'e-mails de relance sont refusés à un compte non administrateur", async ({ page, request }) => {
+    await login(page, "producer")
+    const token = await getIdToken(page)
+    const response = await request.post("/api/relaunch-sample", {
+      headers: { "X-Token": token },
+      data: { type: "report" },
+    })
+    expect(response.status()).toBe(403)
+  })
 })

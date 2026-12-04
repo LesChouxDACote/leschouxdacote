@@ -1,6 +1,32 @@
 // Listes du tableau de bord : seuls les producteurs actifs sont listés, les premiers d'abord ; les annonces se
 // filtrent par statut et se trient sur chaque colonne.
-import type { DashboardProduct, DashboardProductStatus } from "src/models/Dashboard"
+import type { DashboardProduct, DashboardProductStatus, DashboardRelaunchProducer } from "src/models/Dashboard"
+
+export type RelaunchSortColumn = "name" | "received" | "clicked" | "republished" | "lastRepublished"
+
+// Tri des producteurs relancés ; à égalité, l'ordre reçu (les moins réactifs d'abord) est conservé. Sans remise en
+// ligne, la date reste en fin de liste, quel que soit le sens.
+export const sortRelaunchProducers = (
+  producers: DashboardRelaunchProducer[],
+  column: RelaunchSortColumn,
+  direction: SortDirection,
+): DashboardRelaunchProducer[] => {
+  const sign = direction === "asc" ? 1 : -1
+  return [...producers].sort((a, b) => {
+    if (column === "name") {
+      return sign * a.name.localeCompare(b.name, "fr")
+    }
+    const left = a[column]
+    const right = b[column]
+    if (left == null || right == null) {
+      return left == null ? (right == null ? 0 : 1) : -1
+    }
+    return sign * (left - right)
+  })
+}
+
+// Part des annonces proposées qui ont été remises en ligne, en pourcentage entier
+export const formatRate = (part: number, total: number) => (total ? `${Math.round((part / total) * 100)} %` : "–")
 
 export const DASHBOARD_LIST_SIZE = 10
 export const DASHBOARD_PRODUCTS_SIZE = 20

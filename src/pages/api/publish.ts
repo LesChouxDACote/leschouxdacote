@@ -1,13 +1,10 @@
-import { addDays } from "date-fns"
 import { Effect as T, pipe } from "effect"
 import type { NextApiRequest, NextApiResponse } from "next"
 import { badRequest, respond } from "src/helpers-api"
 import { productsIndex } from "src/helpers-api/algolia"
 import { firestore, getObject, getToken } from "src/helpers-api/firebase"
-import { getMaxAdditionalDays } from "src/helpers/date"
+import { extendProduct } from "src/helpers-api/publication"
 import type { Product, RegisteringProduct } from "src/types/model"
-
-const getDate = (ts?: number | null) => (ts ? new Date(ts) : null)
 
 const handler = async (req: NextApiRequest, res: NextApiResponse<ApiResponse<RegisteringProduct>>) => {
   const { id, days } = req.body as Publish
@@ -32,34 +29,10 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<ApiResponse<Reg
   // add days
   if (req.method === "POST") {
     console.log("days", days)
-    const maxAdditionalDays = getMaxAdditionalDays(product.expires, now.getTime())
-    if (!days || !Number.isInteger(days) || days < 1 || days > maxAdditionalDays) {
+    const expires = await extendProduct(product, days, now)
+    if (expires === null) {
       return badRequest(res, 400)
     }
-    const online = product.expires != null && product.expires > now.getTime()
-    const expires = addDays(product.expires && online ? product.expires : now, days)
-    const published = online ? getDate(product.published) : now
-    product.updated = now.getTime()
-    product.published = published && published.getTime()
-    product.expires = expires.getTime()
-
-    await pipe(
-      T.tryPromise({
-        try: () =>
-          Promise.all([
-            ref.update({
-              updated: now,
-              published,
-              expires,
-              disabled: null,
-            }),
-            productsIndex.saveObject(product),
-          ]),
-        catch: (error) => (error instanceof Error ? error.message : String(error)),
-      }),
-      T.tapError(T.logError),
-      T.runPromise,
-    )
 
     return respond(res)
   }

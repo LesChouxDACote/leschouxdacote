@@ -99,6 +99,28 @@ test.describe("Compte", () => {
     await expect(description).toHaveValue(original)
   })
 
+  test("le producteur règle ses alertes de fin d'annonce et son bilan mensuel", async ({ page }) => {
+    await login(page, "producer")
+    await page.goto("/compte/alertes")
+    await expect(page.getByRole("heading", { name: "Mes alertes producteur" })).toBeVisible()
+    await expect(page.getByText("Recevoir des alertes avant et après la fin de mes annonces")).toBeVisible()
+    const report = page.getByRole("switch", { name: "Recevoir mon bilan mensuel" })
+    await expect(report).toBeVisible()
+    // Bascule puis retour à l'état d'origine (données de dev réelles), chaque fois enregistré
+    const original = await report.isChecked()
+    for (const expected of [!original, original]) {
+      const saved = page.waitForResponse(
+        (response) => response.url().includes("/api/alerts") && response.request().method() === "POST",
+      )
+      await report.click()
+      const response = await saved
+      expect(response.ok()).toBe(true)
+      expect(response.request().postDataJSON()).toEqual({ type: "report", value: expected })
+    }
+    await page.reload()
+    await expect(page.getByRole("switch", { name: "Recevoir mon bilan mensuel" })).toBeChecked({ checked: original })
+  })
+
   test("l'adresse du producteur propose les suggestions Google, avec le code postal", async ({ page }) => {
     await login(page, "producer")
     await page.goto("/compte/profil")

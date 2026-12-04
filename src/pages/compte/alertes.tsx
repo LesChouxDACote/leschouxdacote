@@ -1,5 +1,15 @@
 import styled from "@emotion/styled"
-import { IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material"
+import InfoIcon from "@mui/icons-material/InfoOutlined"
+import {
+  IconButton,
+  Tooltip as MuiTooltip,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+} from "@mui/material"
 import type { ChangeEvent } from "react"
 import DeleteIcon from "src/assets/delete.svg"
 import CustomSwitch from "src/components/CustomSwitch"
@@ -68,6 +78,33 @@ const Tooltip = styled.div`
 const Label = styled.label`
   cursor: pointer;
 `
+const SettingsList = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+`
+const Setting = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 4px;
+`
+const HelpButton = styled(IconButton)`
+  color: ${COLORS.muted};
+`
+
+const ALERTS_EXPIRED_HELP =
+  "Un e-mail 3 jours avant la fin d'une annonce, un autre le jour où elle n'est plus en ligne, puis une relance une semaine et un mois après si elle n'a pas été remise en ligne. Chaque e-mail permet de la prolonger ou de la remettre en ligne en un clic, pour 1 semaine, 1 mois ou 3 mois, sans vous connecter."
+const ALERTS_REPORT_HELP =
+  "Un e-mail le 1er de chaque mois avec le nombre de vues de vos annonces, votre nombre d'abonnés et les annonces qui se terminent dans le mois. Si aucune annonce n'est en ligne, il vous propose de remettre les dernières en ligne en un clic."
+
+// Explication d'un réglage : au survol, au clavier, ou d'un appui sur téléphone
+const SettingHelp = ({ text }: { text: string }) => (
+  <MuiTooltip title={text} enterTouchDelay={0} leaveTouchDelay={8000} arrow>
+    <HelpButton size="small">
+      <InfoIcon fontSize="small" />
+    </HelpButton>
+  </MuiTooltip>
+)
 
 interface TableItem extends FollowedProducer {
   uid: string
@@ -99,6 +136,9 @@ const AlertsPage = () => {
 
   const handleAlertsExpired = async (_: ChangeEvent<HTMLInputElement>, checked: boolean) => {
     await api.post("alerts", { type: "expired", value: checked })
+  }
+  const handleAlertsReport = async (_: ChangeEvent<HTMLInputElement>, checked: boolean) => {
+    await api.post("alerts", { type: "report", value: checked })
   }
 
   return (
@@ -163,10 +203,22 @@ const AlertsPage = () => {
         <Container>
           <Title>Mes alertes producteur</Title>
           <Card>
-            <Label>
-              <CustomSwitch defaultChecked={user.alertsExpired !== false} onChange={handleAlertsExpired} />
-              Recevoir des alertes lorsque mes annonces expirent
-            </Label>
+            <SettingsList>
+              <Setting>
+                <Label>
+                  <CustomSwitch defaultChecked={user.alertsExpired !== false} onChange={handleAlertsExpired} />
+                  Recevoir des alertes avant et après la fin de mes annonces
+                </Label>
+                <SettingHelp text={ALERTS_EXPIRED_HELP} />
+              </Setting>
+              <Setting>
+                <Label>
+                  <CustomSwitch defaultChecked={user.alertsReport !== false} onChange={handleAlertsReport} />
+                  Recevoir mon bilan mensuel
+                </Label>
+                <SettingHelp text={ALERTS_REPORT_HELP} />
+              </Setting>
+            </SettingsList>
           </Card>
         </Container>
       )}
