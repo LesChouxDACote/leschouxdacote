@@ -1,8 +1,9 @@
 import { addDays } from "date-fns"
 import { Effect as T, pipe } from "effect"
+import { LONG_PUBLICATION_DAYS } from "src/constants"
 import { productsIndex } from "src/helpers-api/algolia"
-import { firestore } from "src/helpers-api/firebase"
-import { getMaxAdditionalDays } from "src/helpers/date"
+import { firestore, getObject } from "src/helpers-api/firebase"
+import { getMaxAdditionalDays, getShortenedExpires } from "src/helpers/date"
 import type { Product } from "src/types/model"
 
 const getDate = (ts?: number | null) => (ts ? new Date(ts) : null)
@@ -45,4 +46,33 @@ export const extendProduct = async (
   )
 
   return product.expires
+}
+
+// Ramène à SHORTENED_PUBLICATION_DAYS jours les annonces publiées pour plus de LONG_PUBLICATION_DAYS jours (anciennes
+// annonces d'avant la limite de MAX_PUBLICATION_DAYS), dans Firestore et Algolia, sans prévenir le producteur.
+// Renvoie le nombre d'annonces raccourcies.
+export const shortenLongPublications = async (now = new Date()): Promise<number> => {
+  const snapshot = await firestore
+    .collection("products")
+    .where("expires", ">", addDays(now, LONG_PUBLICATION_DAYS))
+    .get()
+  const updates = snapshot.docs.flatMap((doc) => {
+    const product = getObject<Product>(doc)
+    const expires = product && getShortenedExpires(product.expires, now)
+    return expires ? [{ objectID: doc.id, expires }] : []
+  })
+
+  await Promise.all(
+    updates.map(({ objectID, expires }) =>
+      Promise.all([
+        firestore
+          .collection("products")
+          .doc(objectID)
+          .update({ updated: now, expires: new Date(expires) }),
+        productsIndex.partialUpdateObject({ objectID, expires, updated: now.getTime() }),
+      ]),
+    ),
+  )
+
+  return updates.length
 }
