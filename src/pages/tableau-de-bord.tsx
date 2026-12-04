@@ -294,6 +294,7 @@ const PRODUCT_COLUMNS: { column: ProductSortColumn; label: string; number?: bool
   { column: "updated", label: "Dernière modification" },
   { column: "disabled", label: "Dernière désactivation" },
   { column: "published", label: "Republication" },
+  { column: "expires", label: "Fin de publication" },
   { column: "remaining", label: "Jours restants", number: true },
   { column: "views", label: "Vues", number: true },
 ]
@@ -306,6 +307,7 @@ const FIRST_DIRECTION: Record<ProductSortColumn, SortDirection> = {
   updated: "desc",
   disabled: "desc",
   published: "desc",
+  expires: "asc",
   remaining: "asc",
   views: "desc",
 }
@@ -382,6 +384,7 @@ const ProductsTable = ({ products }: { products: DashboardProduct[] }) => {
                 <td className="nowrap">{formatDay(product.updated)}</td>
                 <td className="nowrap">{formatDay(product.disabled)}</td>
                 <td className="nowrap">{formatDay(product.published)}</td>
+                <td className="nowrap">{formatDay(product.expires)}</td>
                 <td className="number">{formatRemaining(product.expires)}</td>
                 <td className="number">{product.views}</td>
               </tr>

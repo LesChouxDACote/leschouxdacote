@@ -25,14 +25,17 @@ export const countByStatus = (products: DashboardProduct[]): Record<ProductStatu
 }
 
 export type ProductSortColumn =
-  "title" | "producer" | "status" | "created" | "updated" | "disabled" | "published" | "remaining" | "views"
+  "title" | "producer" | "status" | "created" | "updated" | "disabled" | "published" | "expires" | "remaining" | "views"
 export type SortDirection = "asc" | "desc"
 
 const STATUS_ORDER: Record<DashboardProductStatus, number> = { online: 0, expired: 1, disabled: 2 }
 
-// Valeur triée d'une colonne de dates ; pour les jours restants, la fin de publication des seules annonces en ligne
-const getSortDate = (product: DashboardProduct, column: "updated" | "disabled" | "published" | "remaining") =>
-  column === "remaining" ? (product.status === "online" ? product.expires : null) : product[column]
+// Valeur triée d'une colonne de dates (dont la fin de publication, quel que soit le statut) ; pour les jours
+// restants, la fin de publication des seules annonces en ligne
+const getSortDate = (
+  product: DashboardProduct,
+  column: "updated" | "disabled" | "published" | "expires" | "remaining",
+) => (column === "remaining" ? (product.status === "online" ? product.expires : null) : product[column])
 
 // Tri stable sur une colonne ; les dates absentes (et les annonces hors ligne pour les jours restants) restent en
 // fin de liste, quel que soit le sens
