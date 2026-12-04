@@ -20,6 +20,11 @@ x-env: &env
   INSEE_TOKEN: ${INSEE_TOKEN:-}
   MAILJET_PUBLIC_KEY: ${MAILJET_PUBLIC_KEY:-}
   MAILJET_PRIVATE_KEY: ${MAILJET_PRIVATE_KEY:-}
+  # the application's AI (src/helpers-api/ai.ts): Kedalia writes the three when an administrator of the organisation
+  # switches it on; empty, the AI reads « disabled »
+  AI_BASE_URL: ${AI_BASE_URL:-}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-}
   # limits the build's static-generation workers (RAM of the box); empty = Next's default
   BUILD_CPUS: ${BUILD_CPUS:-}
 

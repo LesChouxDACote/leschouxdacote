@@ -5,6 +5,7 @@ import { useRouter } from "next/router"
 import { useEffect, useRef, useState } from "react"
 import { DefaultValues, useFormContext } from "react-hook-form"
 import AddressInput from "src/components/AddressInput"
+import DescriptionAssistant from "src/components/DescriptionAssistant"
 import { Form, Row, SelectInput, SubmitButton, TextInput, ValidationError } from "src/components/Form"
 import HelpLink from "src/components/HelpLink"
 import ProductEndDate from "src/components/ProductEndDate"
@@ -280,7 +281,6 @@ const EditProductPage = () => {
               id="place"
               onPlace={handlePlace}
             />
-            <TextInput name="description" label="Description" required rows={8} maxLength={4000} />
             <TagsInput label="Mots-clés" required />
             {data && <Photo src={data.photo} />}
             <TextInput
@@ -290,6 +290,8 @@ const EditProductPage = () => {
               required={productId ? false : true}
               accept={ACCEPTED_MIMETYPES.join(",")}
             />
+            <TextInput name="description" label="Description" required rows={8} maxLength={4000} />
+            <DescriptionAssistant productId={productId} />
             <TextInput type="email" name="email" label="Adresse e-mail" defaultValue={authUser?.email} />
             <TextInput
               type="tel"

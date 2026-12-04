@@ -266,3 +266,86 @@ test.describe.serial("Publication d'annonce", () => {
     await expect(page).toHaveURL(new RegExp(`/annonce/[a-z0-9-]+-${productId}$`))
   })
 })
+
+// Aide de l'IA sur la description : la réponse du serveur est simulée, le test n'appelle jamais l'IA.
+test.describe("Aide de l'IA pour la description", () => {
+  test.beforeEach(() => {
+    test.skip(!process.env.TEST_PRODUCER_EMAIL, "Compte producteur de test absent")
+  })
+
+  test("la proposition remplace la description seulement si le producteur la garde", async ({ page }) => {
+    const proposal = "Des légumes de saison, récoltés le jour même."
+    let body: Record<string, unknown> | null = null
+    await page.route("**/api/description", async (route) => {
+      body = route.request().postDataJSON()
+      await route.fulfill({
+        json: { ok: true, description: proposal, suggestions: ["Précisez le mode de culture."] },
+      })
+    })
+    await login(page, "producer")
+    await openProductForm(page)
+    const description = page.locator('textarea[name="description"]')
+    const improve = page.getByRole("button", { name: "Améliorer avec l'IA" })
+    await expect(improve).toBeDisabled()
+    await page.locator('input[name="title"]').fill("Panier de légumes")
+    await description.fill("legumes de saison recolté du jour")
+    await improve.click()
+    await expect(page.getByText(proposal)).toBeVisible()
+    await expect(page.getByText("Précisez le mode de culture.")).toBeVisible()
+    expect(body).toMatchObject({ title: "Panier de légumes", description: "legumes de saison recolté du jour" })
+    // Création sans photo choisie : aucune photo n'est confiée à l'IA
+    expect(body).not.toHaveProperty("photo")
+    expect(body).not.toHaveProperty("productId")
+    // « Conserver mon texte » : rien ne change
+    await page.getByRole("button", { name: "Conserver mon texte" }).click()
+    await expect(page.getByText(proposal)).toHaveCount(0)
+    await expect(description).toHaveValue("legumes de saison recolté du jour")
+    // « Garder cette version » : la description est remplacée
+    await improve.click()
+    await page.getByRole("button", { name: "Garder cette version" }).click()
+    await expect(description).toHaveValue(proposal)
+    await expect(page.getByText("Modifications non enregistrées")).toBeVisible()
+  })
+
+  test("la description est sous la photo, et la photo choisie est confiée à l'IA", async ({ page }) => {
+    let body: Record<string, unknown> | null = null
+    await page.route("**/api/description", async (route) => {
+      body = route.request().postDataJSON()
+      await route.fulfill({
+        json: {
+          ok: true,
+          description: "Des pommes rouges.",
+          suggestions: [
+            "La photo semble montrer des pommes alors que la description parle de poires : vérifiez qu'il s'agit de la bonne photo.",
+          ],
+        },
+      })
+    })
+    await login(page, "producer")
+    await openProductForm(page)
+    const photoInput = page.locator('input[name="photo"]')
+    const description = page.locator('textarea[name="description"]')
+    const photoBox = await photoInput.boundingBox()
+    const descriptionBox = await description.boundingBox()
+    expect(photoBox).not.toBeNull()
+    expect(descriptionBox).not.toBeNull()
+    expect((descriptionBox as { y: number }).y).toBeGreaterThan((photoBox as { y: number }).y)
+    await photoInput.setInputFiles(`${__dirname}/../fixtures/photo.jpg`)
+    await description.fill("poires du verger")
+    await page.getByRole("button", { name: "Améliorer avec l'IA" }).click()
+    await expect(page.getByText(/^La photo semble montrer des pommes/)).toBeVisible()
+    expect(body).not.toBeNull()
+    expect(String((body as unknown as Record<string, unknown>).photo)).toMatch(/^data:image\/jpeg;base64,/)
+  })
+
+  test("sans IA activée, un message le dit et la description reste inchangée", async ({ page }) => {
+    await page.route("**/api/description", (route) => route.fulfill({ json: { ok: false, reason: "disabled" } }))
+    await login(page, "producer")
+    await openProductForm(page)
+    const description = page.locator('textarea[name="description"]')
+    await description.fill("legumes de saison")
+    await page.getByRole("button", { name: "Améliorer avec l'IA" }).click()
+    await expect(page.getByText("Un administrateur doit activer l'IA de l'application dans Kedalia.")).toBeVisible()
+    await expect(description).toHaveValue("legumes de saison")
+  })
+})
