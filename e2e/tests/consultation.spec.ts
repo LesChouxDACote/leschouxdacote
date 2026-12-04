@@ -56,7 +56,8 @@ test.describe("Consultation", () => {
     }
 
     // Un département ou une position : toujours complété (environs, puis France) jusqu'à 10 annonces,
-    // sans doublon ; les annonces du département viennent en tête.
+    // sans doublon ; les annonces du département viennent en tête. Le palier (et donc le titre du carrousel)
+    // est le plus large présent : "dpt" seulement si toutes les annonces sont du département.
     const expected = Math.min(10, france.products.length)
     for (const dpt of ["57", "31"]) {
       const local = await (await request.get(`/api/popular?dpt=${dpt}`)).json()
@@ -64,16 +65,35 @@ test.describe("Consultation", () => {
       expect(local.products).toHaveLength(expected)
       const ids = local.products.map((product: { objectID: string }) => product.objectID)
       expect(new Set(ids).size).toBe(ids.length)
+      const inDpt = local.products.map((product: { dpt?: unknown }) => String(product.dpt) === dpt)
+      const firstOther = inDpt.indexOf(false)
+      if (firstOther !== -1) {
+        expect(inDpt.slice(firstOther)).not.toContain(true)
+      }
       if (local.scope === "dpt") {
-        const inDpt = local.products.map((product: { dpt?: unknown }) => String(product.dpt) === dpt)
-        const firstOther = inDpt.indexOf(false)
-        if (firstOther !== -1) {
-          expect(inDpt.slice(firstOther)).not.toContain(true)
-        }
+        expect(inDpt).not.toContain(false)
       }
     }
-    const near = await (await request.get("/api/popular?ll=49.12,6.17")).json()
+
+    // Une position : "near" seulement si toutes les annonces sont dans le rayon d'un département (120 km).
+    const position = { lat: 49.12, lng: 6.17 }
+    const toRad = (deg: number) => (deg * Math.PI) / 180
+    const distance = (point: { lat: number; lng: number }) => {
+      const dLat = toRad(point.lat - position.lat)
+      const dLng = toRad(point.lng - position.lng)
+      const h =
+        Math.sin(dLat / 2) ** 2 + Math.cos(toRad(position.lat)) * Math.cos(toRad(point.lat)) * Math.sin(dLng / 2) ** 2
+      return 2 * 6_371_000 * Math.asin(Math.sqrt(h))
+    }
+    const near = await (await request.get(`/api/popular?ll=${position.lat},${position.lng}`)).json()
+    expect(["near", "france"]).toContain(near.scope)
     expect(near.products).toHaveLength(expected)
+    if (near.scope === "near") {
+      for (const product of near.products as { _geoloc?: { lat: number; lng: number } }[]) {
+        expect(product._geoloc).toBeTruthy()
+        expect(distance(product._geoloc!)).toBeLessThanOrEqual(120_000)
+      }
+    }
 
     // Une position illisible est ignorée : toute la France.
     const invalid = await (await request.get("/api/popular?ll=abc")).json()
