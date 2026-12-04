@@ -4,7 +4,8 @@ import { firestore, getObject } from "src/helpers-api/firebase"
 import { getPopularProducts, parseLatLng, type PopularResponse } from "src/helpers-api/popular"
 import type { ProductEncoded } from "src/models/Product"
 
-// GET /api/popular?dpt=31 ou ?ll=lat,lng : les 10 annonces en ligne les plus vues (page d'accueil).
+// GET /api/popular?dpt=31 ou ?ll=lat,lng : les 10 annonces en ligne les plus vues (page d'accueil),
+// au plus 2 par producteur.
 // Public : aucune donnée de contact n'est renvoyée.
 const handler = async (req: NextApiRequest, res: NextApiResponse<PopularResponse | ApiResponse<never>>) => {
   if (req.method !== "GET") {

@@ -42,11 +42,21 @@ test.describe("Consultation", () => {
   })
 
   test("les annonces les plus vues sont triées par vues, sans coordonnées du producteur", async ({ request }) => {
+    // Au plus 2 annonces par producteur dans le carrousel
+    const expectAtMostTwoPerProducer = (products: { uid: string }[]) => {
+      const counts = new Map<string, number>()
+      for (const { uid } of products) {
+        counts.set(uid, (counts.get(uid) ?? 0) + 1)
+      }
+      expect(Math.max(0, ...counts.values())).toBeLessThanOrEqual(2)
+    }
+
     const all = await request.get("/api/popular")
     expect(all.ok()).toBe(true)
     const france = await all.json()
     expect(france.scope).toBe("france")
     expect(france.products.length).toBeLessThanOrEqual(10)
+    expectAtMostTwoPerProducer(france.products)
     const views = france.products.map((product: { views?: number | null }) => product.views ?? 0)
     expect(views).toEqual([...views].sort((a: number, b: number) => b - a))
     for (const product of france.products) {
@@ -63,6 +73,7 @@ test.describe("Consultation", () => {
       const local = await (await request.get(`/api/popular?dpt=${dpt}`)).json()
       expect(["dpt", "near", "france"]).toContain(local.scope)
       expect(local.products).toHaveLength(expected)
+      expectAtMostTwoPerProducer(local.products)
       const ids = local.products.map((product: { objectID: string }) => product.objectID)
       expect(new Set(ids).size).toBe(ids.length)
       const inDpt = local.products.map((product: { dpt?: unknown }) => String(product.dpt) === dpt)
@@ -88,6 +99,7 @@ test.describe("Consultation", () => {
     const near = await (await request.get(`/api/popular?ll=${position.lat},${position.lng}`)).json()
     expect(["near", "france"]).toContain(near.scope)
     expect(near.products).toHaveLength(expected)
+    expectAtMostTwoPerProducer(near.products)
     if (near.scope === "near") {
       for (const product of near.products as { _geoloc?: { lat: number; lng: number } }[]) {
         expect(product._geoloc).toBeTruthy()
