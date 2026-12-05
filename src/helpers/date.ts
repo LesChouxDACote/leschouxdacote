@@ -1,6 +1,6 @@
 import { addDays, differenceInCalendarDays, format } from "date-fns"
 import { fr } from "date-fns/locale"
-import { MAX_PUBLICATION_DAYS } from "src/constants"
+import { LONG_PUBLICATION_DAYS, MAX_PUBLICATION_DAYS, SHORTENED_PUBLICATION_DAYS } from "src/constants"
 
 export const formatDate = (ts: number | Date | null, pattern = "do MMMM yyyy") => {
   if (!ts) {
@@ -92,6 +92,16 @@ export const getMaxAdditionalDays = (expires: number | null | undefined, now: nu
   }
   const remainingDays = Math.max(0, differenceInCalendarDays(expires as number, now))
   return Math.max(0, MAX_PUBLICATION_DAYS - remainingDays)
+}
+
+// Fin raccourcie d'une annonce publiée pour plus de LONG_PUBLICATION_DAYS jours : SHORTENED_PUBLICATION_DAYS jours à
+// partir de `now`. null si l'annonce n'est pas concernée (désactivée, terminée ou fin à LONG_PUBLICATION_DAYS jours
+// ou moins).
+export const getShortenedExpires = (expires: number | null | undefined, now: Date): number | null => {
+  if (!expires || expires <= addDays(now, LONG_PUBLICATION_DAYS).getTime()) {
+    return null
+  }
+  return addDays(now, SHORTENED_PUBLICATION_DAYS).getTime()
 }
 
 // Créneaux du plus proche au plus lointain (date, puis heure de début).

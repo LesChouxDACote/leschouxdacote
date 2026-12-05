@@ -3,6 +3,10 @@ import type { Unit } from "src/types/model"
 
 export const CONTACT_EMAIL = "contact@leschouxdacote.fr"
 export const MAX_PUBLICATION_DAYS = 365
+// Anciennes annonces publiées avant la limite de MAX_PUBLICATION_DAYS : au-delà de LONG_PUBLICATION_DAYS jours
+// restants, leur fin est ramenée à SHORTENED_PUBLICATION_DAYS jours (cf. src/scripts/expired.ts)
+export const LONG_PUBLICATION_DAYS = 1000
+export const SHORTENED_PUBLICATION_DAYS = 30
 
 export const UNIT_LABELS: Record<Unit, string> = {
   g: "g",
