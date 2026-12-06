@@ -79,6 +79,13 @@ const Track = styled.ul`
   margin: 0;
   padding: 4px 4px 12px;
   scrollbar-width: thin;
+  /* Sur ordinateur, la bande va d'un bord à l'autre de la fenêtre ; les cartes en butée restent alignées sur la
+     colonne. --page-width est la largeur de la page sans sa barre de défilement (100vw la compte sous Windows). */
+  @media (min-width: ${LAYOUT.mobile + 1}px) {
+    margin-inline: calc(50% - var(--page-width, 100vw) / 2);
+    padding-inline: calc(var(--page-width, 100vw) / 2 - 50%);
+    scroll-padding-inline: calc(var(--page-width, 100vw) / 2 - 50%);
+  }
 `
 const Slide = styled.li`
   flex: 0 0 ${CARD_WIDTH}px;
@@ -107,7 +114,16 @@ const PopularProducts = () => {
   const { loading, authUser, user } = useUser()
   const [data, setData] = useState<PopularResponse>()
   const [edges, setEdges] = useState({ start: true, end: false })
+  const [pageWidth, setPageWidth] = useState<number>()
   const track = useRef<HTMLUListElement>(null)
+
+  // Largeur de la page hors barre de défilement verticale, pour étendre la bande jusqu'aux bords sans débordement
+  useEffect(() => {
+    const update = () => setPageWidth(document.documentElement.clientWidth)
+    update()
+    window.addEventListener("resize", update)
+    return () => window.removeEventListener("resize", update)
+  }, [])
 
   const role = user?.role
   const address = user?.role === USER_ROLE.PRODUCER ? user.address : undefined
@@ -149,7 +165,7 @@ const PopularProducts = () => {
     })
   }
 
-  useEffect(updateEdges, [data])
+  useEffect(updateEdges, [data, pageWidth])
 
   if (!data || !data.products.length) {
     return null
@@ -172,7 +188,11 @@ const PopularProducts = () => {
           </Arrow>
         </Arrows>
       </Head>
-      <Track ref={track} onScroll={updateEdges}>
+      <Track
+        ref={track}
+        onScroll={updateEdges}
+        style={pageWidth ? ({ "--page-width": `${pageWidth}px` } as React.CSSProperties) : undefined}
+      >
         {data.products.map((product) => (
           <Slide key={product.objectID}>
             <ProductInfos product={product as ProductEncoded} />
