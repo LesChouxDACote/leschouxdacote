@@ -18,6 +18,7 @@ export interface PopularResponse {
 export interface PopularFilter {
   dpt?: string
   ll?: { lat: number; lng: number }
+  excludedUids?: Set<string> // producteurs dont les annonces ne sont jamais retenues (comptes administrateurs)
 }
 
 const EARTH_RADIUS = 6_371_000 // meters
@@ -73,12 +74,14 @@ const getBarycenter = (products: ProductEncoded[]): LatLng | null => {
 // Au plus `maxPerProducer` annonces par producteur (ses plus vues) : les places libérées vont aux suivantes.
 // `scope` est le palier le plus large présent dans la sélection (celui de la dernière annonce retenue) :
 // le titre "dans votre département" n'est affiché que si toutes les annonces en viennent.
+// Les annonces des producteurs de `excludedUids` (comptes administrateurs) sont écartées avant tout palier.
 export const getPopularProducts = (
-  products: ProductEncoded[],
-  { dpt, ll }: PopularFilter,
+  allProducts: ProductEncoded[],
+  { dpt, ll, excludedUids }: PopularFilter,
   limit = 10,
   maxPerProducer = 2,
 ): PopularResponse => {
+  const products = excludedUids?.size ? allProducts.filter((product) => !excludedUids.has(product.uid)) : allProducts
   const tiers: { scope: PopularScope; products: ProductEncoded[] }[] = []
   if (dpt) {
     const local = products.filter((product) => product.dpt != null && String(product.dpt) === dpt)

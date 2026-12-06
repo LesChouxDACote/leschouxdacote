@@ -151,6 +151,18 @@ test.describe("Consultation", () => {
     expect(invalid.scope).toBe("france")
   })
 
+  test("les annonces des comptes administrateurs ne sont pas dans le carrousel", async ({ request }) => {
+    // Pas de compte administrateur de test : l'identifiant d'un administrateur qui a des annonces en ligne
+    // est fourni, s'il y a lieu, par TEST_ADMIN_UID.
+    const adminUid = process.env.TEST_ADMIN_UID || ""
+    test.skip(!adminUid, "aucun identifiant d'administrateur fourni (TEST_ADMIN_UID)")
+    for (const query of ["", "?dpt=31", "?dpt=57", "?ll=49.12,6.17"]) {
+      const response = await (await request.get(`/api/popular${query}`)).json()
+      const uids = response.products.map((product: { uid: string }) => product.uid)
+      expect(uids).not.toContain(adminUid)
+    }
+  })
+
   test("la recherche de mots-clés propose des suggestions", async ({ page }) => {
     await page.goto("/")
     const what = page.getByRole("banner").getByPlaceholder("Que recherchez-vous ?")
