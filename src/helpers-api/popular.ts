@@ -70,12 +70,14 @@ const getBarycenter = (products: ProductEncoded[]): LatLng | null => {
 
 // Paliers : le département (ou les environs d'une position), puis les environs du département,
 // puis toute la France ; chacun trié par vues, sans doublon, jusqu'à `limit` annonces.
+// Au plus `maxPerProducer` annonces par producteur (ses plus vues) : les places libérées vont aux suivantes.
 // `scope` est le palier le plus large présent dans la sélection (celui de la dernière annonce retenue) :
 // le titre "dans votre département" n'est affiché que si toutes les annonces en viennent.
 export const getPopularProducts = (
   products: ProductEncoded[],
   { dpt, ll }: PopularFilter,
   limit = 10,
+  maxPerProducer = 2,
 ): PopularResponse => {
   const tiers: { scope: PopularScope; products: ProductEncoded[] }[] = []
   if (dpt) {
@@ -91,6 +93,7 @@ export const getPopularProducts = (
   tiers.push({ scope: "france", products })
 
   const seen = new Set<string>()
+  const perProducer = new Map<string, number>()
   const selection: ProductEncoded[] = []
   let scope: PopularScope | null = null
   for (const tier of tiers) {
@@ -101,7 +104,12 @@ export const getPopularProducts = (
       if (seen.has(product.objectID)) {
         continue
       }
+      const count = perProducer.get(product.uid) ?? 0
+      if (count >= maxPerProducer) {
+        continue
+      }
       seen.add(product.objectID)
+      perProducer.set(product.uid, count + 1)
       selection.push(product)
       scope = tier.scope
     }
