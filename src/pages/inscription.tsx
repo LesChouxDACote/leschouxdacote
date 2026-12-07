@@ -83,7 +83,7 @@ Nous espérons lever cette limitation dans les semaines à venir.`)
   }
 
   return (
-    <Layout title="Inscription">
+    <Layout title="Inscription" noindex>
       <StyledForm method="POST" onSubmit={handleSubmit(onSubmit)}>
         <Title>Création du compte </Title>
         <Required>* champs obligatoires</Required>

@@ -74,3 +74,16 @@ export const ellipsis = (text?: string, max = 20) => {
 }
 
 export const s = (num: number) => (num > 1 ? "s" : "")
+
+const DESCRIPTION_MAX_LENGTH = 155
+
+// Résumé pour les moteurs de recherche : l'accroche, puis le début de la description, coupé sur une fin de mot
+export const getMetaDescription = (intro: string, text?: string | null) => {
+  const full = `${intro}. ${(text ?? "").replace(/\s+/g, " ").trim()}`.trim()
+  if (full.length <= DESCRIPTION_MAX_LENGTH) {
+    return full
+  }
+  const cut = full.slice(0, DESCRIPTION_MAX_LENGTH - 1)
+  const lastSpace = cut.lastIndexOf(" ")
+  return `${(lastSpace > intro.length ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:!?-]+$/, "")}…`
+}

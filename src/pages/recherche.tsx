@@ -11,6 +11,7 @@ import { COLORS, SEARCH_RADIUS } from "src/constants"
 import { productsIndex } from "src/helpers/algolia"
 import { handleError } from "src/helpers/errors"
 import { HoverProvider } from "src/helpers/hover"
+import { getSiteUrl } from "src/helpers/url"
 import Layout from "src/layout"
 import { ProductEncoded } from "src/models/Product"
 
@@ -77,7 +78,7 @@ const SearchPage = () => {
   }, [isReady, what, radius, ll, bio])
 
   return (
-    <Layout title="Recherche" fullWidth loading={!results}>
+    <Layout title="Recherche" canonical={`${getSiteUrl()}/recherche`} fullWidth loading={!results}>
       <HoverProvider>
         {view !== "both" && (
           <MobileSwitches>

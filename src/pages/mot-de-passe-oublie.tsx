@@ -16,7 +16,7 @@ export const LostPasswordPage = () => {
   }
 
   return (
-    <Layout title="Mot de passe oublié">
+    <Layout title="Mot de passe oublié" noindex>
       <Form title="Mot de passe oublié" onSubmit={handleSubmit}>
         {sent ? (
           <p>Veuillez cliquer sur le lien de réinitialisation que nous venons de vous envoyer</p>

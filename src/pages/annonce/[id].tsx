@@ -17,7 +17,14 @@ import { firestore, getObject } from "src/helpers-api/firebase"
 import api from "src/helpers/api"
 import { useUser } from "src/helpers/auth"
 import { isProductActive } from "src/helpers/date"
-import { formatPhone, formatPrice, formatPricePerUnit, formatQuantity, getMapsLink } from "src/helpers/text"
+import {
+  formatPhone,
+  formatPrice,
+  formatPricePerUnit,
+  formatQuantity,
+  getMapsLink,
+  getMetaDescription,
+} from "src/helpers/text"
 import { getProductIdFromParam, getProductPath, getProductSlug, getSiteUrl } from "src/helpers/url"
 import Layout from "src/layout"
 import { ProductEncoded, ProductSchema } from "src/models/Product"
@@ -203,19 +210,6 @@ interface Props {
   otherProducts?: ProductEncoded[]
   // annonce en ligne au moment où la page a été générée (régénérée toutes les ISR_REVALIDATE secondes)
   active?: boolean
-}
-
-const DESCRIPTION_MAX_LENGTH = 155
-
-// Résumé pour les moteurs de recherche : l'accroche, puis le début de la description, coupé sur une fin de mot
-const getMetaDescription = (intro: string, text: string) => {
-  const full = `${intro}. ${text.replace(/\s+/g, " ").trim()}`.trim()
-  if (full.length <= DESCRIPTION_MAX_LENGTH) {
-    return full
-  }
-  const cut = full.slice(0, DESCRIPTION_MAX_LENGTH - 1)
-  const lastSpace = cut.lastIndexOf(" ")
-  return `${(lastSpace > intro.length ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:!?-]+$/, "")}…`
 }
 
 const ProductPage = ({ product, producer, otherProducts, active }: Props) => {
