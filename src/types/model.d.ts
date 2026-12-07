@@ -139,7 +139,8 @@ interface Product extends Identified {
   slots: readonly Slot[]
 }
 
-interface RegisteringProduct extends Registering<Product> {
+interface RegisteringProduct extends Omit<Registering<Product>, "dpt"> {
+  dpt?: string // absent quand ni le champ envoyé ni le code postal de l'adresse ne donnent un département connu
   created: Date
   updated?: Date
   published?: Date

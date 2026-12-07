@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 
 import { TEST_PRODUCT_TITLE } from "../helpers/config"
 import { login } from "../helpers/auth"
@@ -28,6 +28,16 @@ import {
 // sérialisés : l'annonce de test créée ici est utilisée puis supprimée par « reservations ».
 
 let productId: string | null = null
+
+// L'annonce de test (adresse à Toulouse) figure sur la page de la Haute-Garonne. La page est régénérée au plus
+// toutes les 60 s : on la recharge jusqu'à ce que l'annonce y soit.
+const expectOnDepartmentPage = async (page: Page, id: string) => {
+  await expect(async () => {
+    await page.goto("/producteurs-locaux/haute-garonne-31")
+    // l'adresse d'une annonce finit par son identifiant (« /annonce/titre-ville-identifiant »)
+    await expect(page.locator(`a[href^='/annonce/'][href$='-${id}']`).first()).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 180_000, intervals: [5_000, 15_000, 30_000] })
+}
 
 test.describe.serial("Publication d'annonce", () => {
   test.beforeEach(() => {
@@ -78,6 +88,12 @@ test.describe.serial("Publication d'annonce", () => {
     await expect(page.getByRole("button", { name: "Réserver" })).toBeVisible({ timeout: 20000 })
   })
 
+  test("l'annonce créée est sur la page de son département", async ({ page }) => {
+    test.skip(!productId, "Annonce de test non créée")
+    test.setTimeout(240_000)
+    await expectOnDepartmentPage(page, productId as string)
+  })
+
   test("une visite anonyme compte une vue, pas celle du producteur", async ({ page, browser }) => {
     test.skip(!productId, "Annonce de test non créée")
     const id = productId as string
@@ -106,6 +122,12 @@ test.describe.serial("Publication d'annonce", () => {
     await submitProductForm(page)
     expectAlertOnce(messages, "Votre annonce a bien été modifiée")
     await expect(page).toHaveURL(/\/compte\/producteur\/annonces/)
+  })
+
+  test("l'annonce modifiée reste sur la page de son département", async ({ page }) => {
+    test.skip(!productId, "Annonce de test non créée")
+    test.setTimeout(240_000)
+    await expectOnDepartmentPage(page, productId as string)
   })
 
   test("ajout puis suppression d'un créneau", async ({ page }) => {

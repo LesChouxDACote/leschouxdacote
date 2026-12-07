@@ -2,6 +2,7 @@ import { addDays } from "date-fns"
 import { Schema as Sc } from "effect"
 import type { NextApiRequest, NextApiResponse } from "next"
 import { MAX_PUBLICATION_DAYS } from "src/constants"
+import { getProductDepartmentCode } from "src/constants/regions"
 import { badRequest, respond } from "src/helpers-api"
 import { productsIndex } from "src/helpers-api/algolia"
 import { firestore, GeoPoint, getObject, getToken } from "src/helpers-api/firebase"
@@ -109,6 +110,11 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<ApiResponse<Reg
       })
     }
 
+    // Département d'après le champ envoyé s'il est connu, sinon d'après le code postal de l'adresse (le formulaire
+    // n'envoie que deux chiffres, ou « undefined » quand une ancienne annonce est modifiée sans changer d'adresse).
+    // Omis s'il reste inconnu : Firestore refuse une valeur undefined.
+    const dpt = getProductDepartmentCode({ dpt: fields.dpt, address: fields.address })
+
     const product: RegisteringProduct = {
       created: existing ? new Date(existing.created) : now,
       uid: fields.uid,
@@ -122,7 +128,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<ApiResponse<Reg
       _tags: fields._tags ? fields._tags.split(",") : null,
       placeId: fields.placeId,
       city: fields.city,
-      dpt: fields.dpt,
+      ...(dpt ? { dpt } : {}),
       description: fields.description,
       photo,
       email: fields.email || null,
@@ -138,7 +144,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<ApiResponse<Reg
       product.updated = now
     }
 
-    const record: Product = {
+    const record: Omit<Product, "dpt"> & Pick<RegisteringProduct, "dpt"> = {
       ...product,
       objectID: ref.id,
       slots,

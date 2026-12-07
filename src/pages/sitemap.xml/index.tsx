@@ -2,7 +2,7 @@ import { GetServerSideProps } from "next"
 import { getServerSideSitemapLegacy, ISitemapField } from "next-sitemap"
 import { SSR_CACHE_HEADER } from "src/constants"
 import { getHelpHref, HELP_TOPICS } from "src/constants/aide"
-import { DEPARTMENTS, getDepartmentPath, normalizeDepartmentCode } from "src/constants/regions"
+import { DEPARTMENTS, getDepartmentPath, getProductDepartmentCode } from "src/constants/regions"
 import { firestore, getObject } from "src/helpers-api/firebase"
 import { isProductActive } from "src/helpers/date"
 import { getProductPath, getSiteUrl } from "src/helpers/url"
@@ -55,7 +55,7 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
     if (!isProductActive(product.expires, now)) {
       return
     }
-    const departmentCode = normalizeDepartmentCode(product.dpt)
+    const departmentCode = getProductDepartmentCode(product)
     if (departmentCode) {
       activeDepartments.add(departmentCode)
     }
