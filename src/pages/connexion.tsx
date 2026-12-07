@@ -74,7 +74,7 @@ const LoginPage = () => {
   }
 
   return (
-    <Layout title="Connexion">
+    <Layout title="Connexion" noindex>
       {query.next && (
         <Message type="info">
           <p>Vous devez vous connecter pour accéder à cette fonctionnalité.</p>

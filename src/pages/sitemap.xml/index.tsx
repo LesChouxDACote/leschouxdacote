@@ -1,6 +1,6 @@
 import { GetServerSideProps } from "next"
 import { getServerSideSitemapLegacy, ISitemapField } from "next-sitemap"
-import { SSR_CACHE_HEADER } from "src/constants"
+import { SSR_CACHE_HEADER, USER_ROLE } from "src/constants"
 import { getHelpHref, HELP_TOPICS } from "src/constants/aide"
 import { DEPARTMENTS, getDepartmentPath, getProductDepartmentCode } from "src/constants/regions"
 import { firestore, getObject } from "src/helpers-api/firebase"
@@ -26,16 +26,6 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
       priority: 0.3,
     },
     {
-      loc: URL + "/connexion",
-      changefreq: "weekly",
-      priority: 0.2,
-    },
-    {
-      loc: URL + "/inscription",
-      changefreq: "weekly",
-      priority: 0.2,
-    },
-    {
       loc: URL + "/aide",
       changefreq: "monthly",
       priority: 0.3,
@@ -49,11 +39,16 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
 
   // Annonces en ligne seulement : une annonce expirée ou désactivée n'est pas proposée aux moteurs de recherche
   const now = Date.now()
+  // Producteurs ayant au moins une annonce en ligne : les seuls proposés aux moteurs de recherche
+  const activeProducers = new Set<string>()
   const activeDepartments = new Set<string>()
   productsSnapshot.forEach((doc) => {
     const product = getObject(doc) as Product
     if (!isProductActive(product.expires, now)) {
       return
+    }
+    if (product.uid) {
+      activeProducers.add(product.uid)
     }
     const departmentCode = getProductDepartmentCode(product)
     if (departmentCode) {
@@ -78,6 +73,10 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
 
   producersSnapshot.forEach((doc) => {
     const producer = getObject(doc) as Producer
+    // Producteur sans annonce en ligne : sa page reste visible, mais n'est pas mise en avant
+    if (producer.role !== USER_ROLE.PRODUCER || !activeProducers.has(doc.id)) {
+      return
+    }
     fields.push({
       loc: URL + "/producteur/" + doc.id,
       changefreq: "daily",

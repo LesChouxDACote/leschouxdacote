@@ -8,7 +8,8 @@ import FollowButton from "src/components/FollowButton"
 import Products from "src/components/Products"
 import { COLORS, ISR_REVALIDATE, LAYOUT, SIZES, USER_ROLE } from "src/constants"
 import { firestore, getObject } from "src/helpers-api/firebase"
-import { formatPhone, getMapsLink } from "src/helpers/text"
+import { formatPhone, getMapsLink, getMetaDescription } from "src/helpers/text"
+import { getSiteUrl } from "src/helpers/url"
 import Layout from "src/layout"
 import { ProductEncoded, ProductSchema } from "src/models/Product"
 import ErrorPage from "src/pages/_error"
@@ -47,8 +48,29 @@ const ProducerPage = ({ producer, products }: Props) => {
     return <ErrorPage statusCode={404} title="Producteur introuvable" />
   }
 
+  const producerUrl = `${getSiteUrl()}/producteur/${producer.objectID}`
+  const intro = producer.address ? `${producer.name}, ${producer.address}` : producer.name
+
+  // Commerce local schema.org : nom, adresse et téléphone du producteur dans les résultats de recherche
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: producer.name,
+    description: producer.description,
+    url: producerUrl,
+    telephone: producer.phone || undefined,
+    address: producer.address || undefined,
+    image: `${getSiteUrl()}/opengraph.jpg`,
+  }
+
   return (
-    <Layout title={producer.name} description={producer.description}>
+    <Layout
+      title={producer.name}
+      ogTitle={producer.name}
+      description={getMetaDescription(intro, producer.description)}
+      canonical={producerUrl}
+      jsonLd={jsonLd}
+    >
       <Title>
         {producer.name}
         <br />

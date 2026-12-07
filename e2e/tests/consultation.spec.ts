@@ -361,6 +361,63 @@ test.describe("Consultation", () => {
     await expect(page.getByText(/annonces en ligne/).first()).toBeVisible()
   })
 
+  test("la fiche producteur a une adresse de référence et se présente comme un commerce local", async ({ page }) => {
+    await page.goto(SEARCH_URL)
+    const firstCard = page.locator("a[href^='/annonce/']").first()
+    await firstCard.waitFor({ timeout: 10000 })
+    await firstCard.click()
+    const producerLink = page.locator("a[href^='/producteur/']").first()
+    await producerLink.waitFor({ timeout: 10000 })
+    const href = (await producerLink.getAttribute("href")) as string
+    const producerName = (await producerLink.innerText()).trim()
+    await producerLink.click()
+    await expect(page).toHaveURL(new RegExp(`${href}$`))
+
+    const canonical = await page.locator("link[rel='canonical']").getAttribute("href")
+    expect(canonical).not.toContain("//producteur")
+    expect(new URL(canonical as string).pathname).toBe(href)
+    await expect(page.locator("meta[property='og:url']")).toHaveAttribute("content", canonical as string)
+
+    const jsonLd = JSON.parse((await page.locator("script[type='application/ld+json']").textContent()) as string)
+    expect(jsonLd["@type"]).toBe("LocalBusiness")
+    expect(jsonLd.name).toBe(producerName)
+    expect(jsonLd.url).toBe(canonical)
+    const description = await page.locator("meta[name='description']").getAttribute("content")
+    expect((description as string).length).toBeLessThanOrEqual(155)
+  })
+
+  test("les pages de connexion, d'inscription et de mot de passe oublié ne sont pas indexées", async ({ page }) => {
+    for (const path of ["/connexion", "/inscription", "/mot-de-passe-oublie"]) {
+      await page.goto(path)
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/)
+    }
+  })
+
+  test("toutes les recherches ont la même adresse de référence", async ({ page }) => {
+    await page.goto(`${SEARCH_URL}&what=legumes`)
+    const canonical = await page.locator("link[rel='canonical']").getAttribute("href")
+    const url = new URL(canonical as string)
+    expect(url.pathname).toBe("/recherche")
+    expect(url.search).toBe("")
+  })
+
+  test("le plan du site ne propose que des producteurs ayant une annonce en ligne", async ({ page, request }) => {
+    const response = await request.get("/sitemap.xml")
+    expect(response.ok()).toBe(true)
+    const xml = await response.text()
+    expect(xml).not.toContain("/connexion</loc>")
+    expect(xml).not.toContain("/inscription</loc>")
+
+    const producerPath = xml.match(/<loc>[^<]*(\/producteur\/[^<]+)<\/loc>/)?.[1]
+    expect(producerPath).toBeTruthy()
+    // le plan ne liste que les annonces en ligne : une des annonces du producteur doit y figurer
+    await page.goto(producerPath as string)
+    const ads = page.locator("a[href^='/annonce/']")
+    await ads.first().waitFor({ timeout: 10000 })
+    const hrefs = await ads.evaluateAll((links) => links.map((link) => link.getAttribute("href")))
+    expect(hrefs.some((ad) => ad && xml.includes(`${ad}</loc>`))).toBe(true)
+  })
+
   test("le lien « Notre charte » du pied de page ouvre la charte du site", async ({ page }) => {
     await page.goto("/")
     // le bandeau cookies recouvre le pied de page tant qu'aucun choix n'est fait
