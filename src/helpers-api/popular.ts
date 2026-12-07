@@ -1,5 +1,5 @@
 import { SEARCH_RADIUS } from "src/constants"
-import { getDepartmentCenter } from "src/constants/regions"
+import { getDepartmentCenter, getProductDepartmentCode, normalizeDepartmentCode } from "src/constants/regions"
 import type { ProductEncoded } from "src/models/Product"
 
 // Annonces les plus vues de la page d'accueil : celles d'un département (producteur connecté) ou autour d'une
@@ -43,11 +43,14 @@ export const parseLatLng = (value?: string) => {
   return { lat, lng }
 }
 
+// Le département montré est celui retrouvé (champ `dpt` connu, sinon code postal de l'adresse) ; inconnu, le champ
+// d'origine reste tel quel
 const toPublic = ({ email, phone, slots, ...product }: ProductEncoded): PopularProduct => {
   void email
   void phone
   void slots
-  return product
+  const dpt = getProductDepartmentCode(product)
+  return dpt ? { ...product, dpt } : product
 }
 
 const byViews = (a: ProductEncoded, b: ProductEncoded) => (b.views ?? 0) - (a.views ?? 0)
@@ -84,7 +87,9 @@ export const getPopularProducts = (
   const products = excludedUids?.size ? allProducts.filter((product) => !excludedUids.has(product.uid)) : allProducts
   const tiers: { scope: PopularScope; products: ProductEncoded[] }[] = []
   if (dpt) {
-    const local = products.filter((product) => product.dpt != null && String(product.dpt) === dpt)
+    // département de l'annonce d'après son champ `dpt`, ou le code postal de son adresse quand il manque
+    const code = normalizeDepartmentCode(dpt) ?? dpt
+    const local = products.filter((product) => getProductDepartmentCode(product) === code)
     tiers.push({ scope: "dpt", products: local })
     const center = getDepartmentCenter(dpt) || getBarycenter(local)
     if (center) {

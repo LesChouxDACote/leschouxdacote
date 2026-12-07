@@ -80,6 +80,34 @@ test.describe("Consultation", () => {
     await expect(page.locator("a[href='/inscription']").filter({ hasText: "Publiez gratuitement" })).toBeVisible()
   })
 
+  test("une annonce en ligne a son département, même sans numéro enregistré, et figure sur sa page", async ({
+    page,
+    request,
+  }) => {
+    // D'anciennes annonces n'ont pas de numéro de département (absent ou « undefined ») : il est retrouvé d'après
+    // le code postal de leur adresse
+    const { products } = (await (await request.get("/api/popular")).json()) as {
+      products: { objectID: string; address?: string; dpt?: unknown }[]
+    }
+    const located = products.filter((product) => /\b\d{5}\b/.test(product.address ?? ""))
+    test.skip(located.length === 0, "aucune annonce en ligne avec un code postal")
+    for (const product of located) {
+      expect(String(product.dpt), product.address).toMatch(/^(\d{2}|2[AB]|97\d)$/)
+    }
+
+    // la page de son département (dans le plan du site, puisqu'elle a une annonce en ligne) la montre
+    const [product] = located
+    const sitemap = await (await request.get("/sitemap.xml")).text()
+    const suffix = `-${String(product.dpt).toLowerCase()}`
+    const loc = [...sitemap.matchAll(/<loc>([^<]*\/producteurs-locaux\/[^<]+)<\/loc>/g)]
+      .map(([, value]) => value)
+      .find((value) => value.endsWith(suffix))
+    expect(loc, `page du département ${product.dpt} dans le plan du site`).toBeTruthy()
+    await page.goto(new URL(loc as string).pathname)
+    // l'adresse d'une annonce finit par son identifiant (« /annonce/titre-ville-identifiant »)
+    await expect(page.locator(`a[href^='/annonce/'][href$='-${product.objectID}']`).first()).toBeVisible()
+  })
+
   test("les annonces les plus vues sont triées par vues, sans coordonnées du producteur", async ({ request }) => {
     // Au plus 2 annonces par producteur dans le carrousel
     const expectAtMostTwoPerProducer = (products: { uid: string }[]) => {

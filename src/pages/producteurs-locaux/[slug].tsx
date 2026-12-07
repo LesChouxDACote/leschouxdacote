@@ -15,7 +15,7 @@ import {
   getDepartmentPath,
   getDepartmentRegion,
   getDepartmentSearchQuery,
-  normalizeDepartmentCode,
+  getProductDepartmentCode,
   type Department,
 } from "src/constants/regions"
 import { firestore, getObject } from "src/helpers-api/firebase"
@@ -245,10 +245,10 @@ export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) 
   }
   const { code } = department
 
-  // `dpt` est enregistré en texte (« 01 ») ou, sur d'anciennes annonces, en nombre (1)
-  const values: (string | number)[] = /^\d+$/.test(code) ? [code, Number(code)] : [code]
+  // Toutes les annonces en ligne : leur champ `dpt` est parfois absent ou « undefined » (anciennes annonces), le
+  // département se lit alors dans le code postal de l'adresse (getProductDepartmentCode)
   const [productsSnapshot, producersSnapshot] = await Promise.all([
-    firestore.collection("products").where("dpt", "in", values).get(),
+    firestore.collection("products").where("expires", ">", new Date()).get(),
     firestore.collection("users").where("role", "==", USER_ROLE.PRODUCER).get(),
   ])
 
@@ -258,9 +258,10 @@ export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) 
   productsSnapshot.docs.forEach((doc) => {
     try {
       const product = decodeProduct(getObject(doc))
-      if (normalizeDepartmentCode(product.dpt) === code && isProductActive(product.expires, now)) {
-        // les créneaux ne servent pas aux cartes et ne passent pas la sérialisation de Next
-        products.push({ ...encodeProduct(product), slots: [] })
+      if (getProductDepartmentCode(product) === code && isProductActive(product.expires, now)) {
+        // les créneaux ne servent pas aux cartes et ne passent pas la sérialisation de Next ; la carte affiche le
+        // département retrouvé
+        products.push({ ...encodeProduct(product), dpt: code, slots: [] })
       }
     } catch {
       // annonce ancienne ou incomplète

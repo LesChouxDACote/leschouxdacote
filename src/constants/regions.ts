@@ -275,6 +275,17 @@ export const getDepartmentCodeFromAddress = (address?: string | null): string | 
   return normalizeDepartmentCode(postCode.slice(0, 2))
 }
 
+// Département d'une annonce : son champ `dpt` s'il est connu, sinon le code postal de son adresse (d'anciennes
+// annonces ont un `dpt` absent ou « undefined », et les deux premiers chiffres ne disent ni la Corse ni l'outre-mer).
+// Null si aucun des deux ne donne un département connu.
+export const getProductDepartmentCode = ({
+  dpt,
+  address,
+}: {
+  dpt?: string | number | null
+  address?: string | null
+}): string | null => normalizeDepartmentCode(dpt) ?? getDepartmentCodeFromAddress(address)
+
 // Recherche d'un département : même requête que SearchBar quand Google Places renvoie un département
 // (type « dpt », rayon SEARCH_RADIUS.dpt appliqué par la page de recherche)
 export const getDepartmentSearchQuery = ({ name, lat, lng }: Department): SearchQuery => ({

@@ -4,11 +4,11 @@ import ChevronRight from "@mui/icons-material/ChevronRight"
 import { useEffect, useRef, useState } from "react"
 import { ProductInfos } from "src/cards/ProductCard"
 import { COLORS, LAYOUT, RADIUS, SIZES, USER_ROLE } from "src/constants"
+import { getDepartmentCodeFromAddress } from "src/constants/regions"
 import type { PopularResponse, PopularScope } from "src/helpers-api/popular"
 import api from "src/helpers/api"
 import { useUser } from "src/helpers/auth"
 import { handleError } from "src/helpers/errors"
-import { getDptFromAddress } from "src/helpers/user"
 import type { ProductEncoded } from "src/models/Product"
 
 // Carrousel des 10 annonces les plus vues (page d'accueil) : du département d'un producteur connecté,
@@ -137,7 +137,8 @@ const PopularProducts = () => {
     const load = async () => {
       let params: Record<string, string> | undefined
       if (role === USER_ROLE.PRODUCER) {
-        const dpt = getDptFromAddress(address)
+        // département complet (« 2A », « 974 ») pour retrouver les annonces de la Corse et de l'outre-mer
+        const dpt = getDepartmentCodeFromAddress(address)
         params = dpt ? { dpt } : undefined
       } else if (role === USER_ROLE.BUYER) {
         const ll = await getPosition()
