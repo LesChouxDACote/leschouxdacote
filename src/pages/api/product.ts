@@ -5,6 +5,7 @@ import { MAX_PUBLICATION_DAYS } from "src/constants"
 import { getProductDepartmentCode } from "src/constants/regions"
 import { badRequest, respond } from "src/helpers-api"
 import { productsIndex } from "src/helpers-api/algolia"
+import { getDepartmentFromPosition } from "src/helpers-api/departments"
 import { firestore, GeoPoint, getObject, getToken } from "src/helpers-api/firebase"
 import { getFormData } from "src/helpers-api/form"
 import { resize, upload } from "src/helpers-api/image"
@@ -110,10 +111,13 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<ApiResponse<Reg
       })
     }
 
-    // Département d'après le champ envoyé s'il est connu, sinon d'après le code postal de l'adresse (le formulaire
-    // n'envoie que deux chiffres, ou « undefined » quand une ancienne annonce est modifiée sans changer d'adresse).
-    // Omis s'il reste inconnu : Firestore refuse une valeur undefined.
-    const dpt = getProductDepartmentCode({ dpt: fields.dpt, address: fields.address })
+    // Département d'après la position de l'annonce (commune qui contient le point, selon l'API Géo) ; si le service
+    // ne répond pas, d'après le champ envoyé ou le code postal de l'adresse (le formulaire n'envoie que deux chiffres,
+    // ou « undefined » quand une ancienne annonce est modifiée sans changer d'adresse ; une adresse Google n'a pas
+    // toujours de code postal). Omis s'il reste inconnu : Firestore refuse une valeur undefined.
+    const dpt =
+      (await getDepartmentFromPosition(position)) ??
+      getProductDepartmentCode({ dpt: fields.dpt, address: fields.address })
 
     const product: RegisteringProduct = {
       created: existing ? new Date(existing.created) : now,
