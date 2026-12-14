@@ -1,4 +1,5 @@
 import { tagsIndex } from "src/helpers-api/algolia"
+import { fillMissingDepartments } from "src/helpers-api/departments"
 import { firestore, getObject } from "src/helpers-api/firebase"
 import type { Product } from "src/types/model"
 
@@ -31,6 +32,11 @@ const handler = async () => {
   ])
 
   console.log(`Updated ${updates.length} tags.`)
+
+  // Annonces en ligne sans département connu (adresse sans code postal) : il est retrouvé d'après leur position, pour
+  // qu'elles figurent sur la page de leur département
+  const filled = await fillMissingDepartments()
+  console.log(`Filled the department of ${filled} products.`)
 }
 
 handler()

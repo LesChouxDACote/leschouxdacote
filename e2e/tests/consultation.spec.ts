@@ -108,6 +108,39 @@ test.describe("Consultation", () => {
     await expect(page.locator(`a[href^='/annonce/'][href$='-${product.objectID}']`).first()).toBeVisible()
   })
 
+  test("une annonce enregistrée figure sur la page de son département, même sans code postal", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000)
+    // Depuis le 15/12/2026, le département d'une annonce est trouvé d'après sa position à chaque enregistrement (une
+    // adresse Google n'a pas toujours de code postal, ex. « Rue de la Pique, Najac, France ») : toute annonce en ligne
+    // enregistrée depuis figure sur la page de son département. Les plus anciennes sont rattrapées chaque heure en
+    // production seulement.
+    const since = Date.parse("2026-12-15T00:00:00Z")
+    const sitemap = await (await request.get("/sitemap.xml")).text()
+    const entries = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(([, block]) => ({
+      loc: block.match(/<loc>([^<]+)<\/loc>/)?.[1] ?? "",
+      lastmod: Date.parse(block.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1] ?? ""),
+    }))
+    // l'adresse d'une annonce finit par son identifiant (« /annonce/titre-ville-identifiant »)
+    const getId = (path: string) => path.split("-").pop() as string
+    const recent = entries.filter(({ loc, lastmod }) => loc.includes("/annonce/") && lastmod >= since)
+    test.skip(recent.length === 0, "aucune annonce en ligne enregistrée depuis le 15/12/2026")
+
+    const shown = new Set<string>()
+    for (const { loc } of entries.filter((entry) => entry.loc.includes("/producteurs-locaux/"))) {
+      await page.goto(new URL(loc).pathname)
+      const hrefs = await page
+        .locator("a[href^='/annonce/']")
+        .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""))
+      hrefs.forEach((href) => shown.add(getId(href)))
+    }
+    for (const { loc } of recent) {
+      expect(shown.has(getId(new URL(loc).pathname)), `${loc} sur la page de son département`).toBe(true)
+    }
+  })
+
   test("les annonces les plus vues sont triées par vues, sans coordonnées du producteur", async ({ request }) => {
     // Au plus 2 annonces par producteur dans le carrousel
     const expectAtMostTwoPerProducer = (products: { uid: string }[]) => {
