@@ -2,13 +2,12 @@ import type { NextApiRequest, NextApiResponse } from "next"
 import { PRODUCER_EMAIL_TYPES, type ProducerEmailType, SAMPLE_EMAIL_PREFIX } from "src/constants/relaunch"
 import { badRequest, respond } from "src/helpers-api"
 import { firestore, getObject, getToken } from "src/helpers-api/firebase"
-import { MailjetTemplate, sendEmail, sendTemplateEmail } from "src/helpers-api/mail"
+import { sendEmail } from "src/helpers-api/mail"
 import {
+  buildExpiredEmail,
   buildRelaunchEmail,
   buildReportEmail,
   type EmailProduct,
-  EXPIRED_SUBJECT,
-  getExpiredVariables,
   getReportData,
 } from "src/helpers-api/producer-emails"
 import type { Producer, Product, User } from "src/types/model"
@@ -50,12 +49,8 @@ const handler = async (req: NextApiRequest, res: NextApiResponse<ApiResponse<{ t
 
   try {
     if (type === "expired") {
-      await sendTemplateEmail(
-        admin.email,
-        MailjetTemplate.expired,
-        getExpiredVariables(products, emailId),
-        EXPIRED_SUBJECT,
-      )
+      const { subject, html, text } = buildExpiredEmail(producer, products, emailId)
+      await sendEmail(admin.email, subject, html, text)
     } else if (type === "report") {
       // Exemple du cas « plus rien en ligne », qui montre les boutons de remise en ligne
       const report = getReportData(producer, products, null, now)

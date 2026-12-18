@@ -10,7 +10,7 @@ import {
   REPORT_OFFLINE_MAX,
 } from "src/constants/relaunch"
 import { firestore, getObject } from "src/helpers-api/firebase"
-import { MailjetTemplate, sendEmail, sendTemplateEmail } from "src/helpers-api/mail"
+import { sendEmail } from "src/helpers-api/mail"
 import { getRelaunchUrl } from "src/helpers-api/relaunch"
 import { escapeHtml } from "src/helpers-api/reservation"
 import { formatDate, getMaxAdditionalDays, isProductActive } from "src/helpers/date"
@@ -20,7 +20,7 @@ import type { ProductEncoded } from "src/models/Product"
 import type { Producer, ProducerEmail, Product } from "src/types/model"
 
 // E-mails de relance des producteurs, envoyés chaque matin par src/scripts/expired.ts : rappel 3 jours avant la fin
-// d'une annonce, e-mail de fin (modèle Mailjet), relances 1 semaine et 1 mois après la fin, et bilan le 1er du mois.
+// d'une annonce, e-mail de fin, relances 1 semaine et 1 mois après la fin, et bilan le 1er du mois.
 
 export type EmailProduct = Pick<
   Product,
@@ -295,17 +295,70 @@ export const buildReportEmail = (
   return { subject, html, text }
 }
 
-// Variables du modèle Mailjet de l'e-mail de fin : le lien de chaque annonce mène à sa remise en ligne
-export const getExpiredVariables = (products: EmailProduct[], emailId: string) => ({
-  products: products.map((product) => ({
-    url: getRelaunchUrl(emailId, product.objectID),
-    photo: product.photo,
-    title: product.title,
-    price: formatPrice({ price: product.price } as ProductEncoded),
-  })),
-})
-
 export const EXPIRED_SUBJECT = "Certaines de vos annonces ne sont plus en ligne"
+
+const getProductPrice = (product: EmailProduct) => formatPrice({ price: product.price } as ProductEncoded)
+
+// Carte d'une annonce de l'e-mail de fin : photo, titre, prix et un lien vers sa remise en ligne
+const expiredCard = (product: EmailProduct, emailId: string) => {
+  const price = getProductPrice(product)
+  return `
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid ${COLORS.border};border-radius:6px;margin:0 0 14px;">
+                  <tr>
+                    <td width="96" style="padding:12px;vertical-align:top;">
+                      <img src="${escapeHtml(product.photo)}" alt="" width="84" height="84" style="display:block;width:84px;height:84px;object-fit:cover;border-radius:4px;border:0;" />
+                    </td>
+                    <td style="padding:12px 12px 12px 0;vertical-align:top;">
+                      <p style="margin:0 0 4px;font-weight:bold;font-size:16px;">${escapeHtml(product.title)}</p>
+                      ${price ? `<p style="margin:0 0 10px;font-size:13px;color:${COLORS.muted};">${escapeHtml(price)}</p>` : ""}
+                      <div><a href="${escapeHtml(getRelaunchUrl(emailId, product.objectID))}" style="${buttonStyle}">Remettre en ligne</a></div>
+                    </td>
+                  </tr>
+                </table>`
+}
+
+// E-mail de fin : le lien de chaque annonce mène à sa remise en ligne
+export const buildExpiredEmail = (
+  producer: Pick<Producer, "firstname">,
+  products: EmailProduct[],
+  emailId: string,
+): BuiltEmail => {
+  const many = products.length > 1
+  const title = many ? "Vos annonces sont terminées" : "Votre annonce est terminée"
+  const intro = many
+    ? "Ces annonces ne sont plus visibles depuis aujourd'hui. Les produits sont toujours disponibles ? Remettez-les en ligne en un clic :"
+    : "Cette annonce n'est plus visible depuis aujourd'hui. Le produit est toujours disponible ? Remettez-la en ligne en un clic :"
+  const greeting = getGreeting(producer)
+
+  const html = layout(
+    title,
+    `<p style="margin:0 0 16px;">${escapeHtml(greeting)}</p>
+                <p style="margin:0 0 20px;">${escapeHtml(intro)}</p>
+                ${products.map((product) => expiredCard(product, emailId)).join("")}`,
+    alertsFooter(),
+  )
+  const text = [
+    greeting,
+    "",
+    intro,
+    "",
+    ...products.flatMap((product) => {
+      const price = getProductPrice(product)
+      return [
+        `- ${product.title}${price ? ` (${price})` : ""}`,
+        `  Remettre en ligne : ${getRelaunchUrl(emailId, product.objectID)}`,
+      ]
+    }),
+    "",
+    "À très bientôt sur Les Choux d'à Côté,",
+    "Anthony Nguyen",
+    `Contact : ${CONTACT_EMAIL}`,
+    "",
+    `Modifier vos alertes : ${alertsUrl()}`,
+  ].join("\n")
+
+  return { subject: EXPIRED_SUBJECT, html, text }
+}
 
 // Contenu du bilan d'un producteur. `previousViews` : vues par annonce au bilan précédent (null pour le premier).
 export const getReportData = (
@@ -375,9 +428,10 @@ export const sendRelaunchEmail = (
   })
 
 const sendExpiredEmail = (producer: Producer, products: EmailProduct[]) =>
-  sendTracked("expired", producer, products, (emailId) =>
-    sendTemplateEmail(producer.email, MailjetTemplate.expired, getExpiredVariables(products, emailId), EXPIRED_SUBJECT),
-  )
+  sendTracked("expired", producer, products, (emailId) => {
+    const { subject, html, text } = buildExpiredEmail(producer, products, emailId)
+    return sendEmail(producer.email, subject, html, text)
+  })
 
 const sendReportEmail = (producer: Producer, report: ReportData, products: EmailProduct[], now: number) =>
   sendTracked(
