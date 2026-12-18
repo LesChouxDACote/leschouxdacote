@@ -1,8 +1,7 @@
 import { addDays } from "date-fns"
 import { Effect as T, pipe } from "effect"
-import { LONG_PUBLICATION_DAYS } from "src/constants"
 import { productsIndex } from "src/helpers-api/algolia"
-import { firestore, getObject } from "src/helpers-api/firebase"
+import { firestore, toMillis } from "src/helpers-api/firebase"
 import { getMaxAdditionalDays, getShortenedExpires } from "src/helpers/date"
 import type { Product } from "src/types/model"
 
@@ -48,19 +47,28 @@ export const extendProduct = async (
   return product.expires
 }
 
+// Annonces à raccourcir parmi `docs`, avec leur nouvelle fin (ms). La fin enregistrée peut être un Timestamp, un
+// nombre en ms (anciennes annonces) ou un objet { seconds } : toutes sont lues via toMillis.
+export const getProductsToShorten = (
+  docs: { id: string; expires: unknown }[],
+  now: Date,
+): { objectID: string; expires: number }[] =>
+  docs.flatMap(({ id, expires }) => {
+    const shortened = getShortenedExpires(toMillis(expires), now)
+    return shortened ? [{ objectID: id, expires: shortened }] : []
+  })
+
 // Ramène à SHORTENED_PUBLICATION_DAYS jours les annonces publiées pour plus de LONG_PUBLICATION_DAYS jours (anciennes
 // annonces d'avant la limite de MAX_PUBLICATION_DAYS), dans Firestore et Algolia, sans prévenir le producteur.
+// Toute la collection est lue : un filtre Firestore sur `expires` ne compare qu'un seul type et manquerait les
+// anciennes annonces dont la fin n'est pas un Timestamp. La fin réécrite redevient un Timestamp.
 // Renvoie le nombre d'annonces raccourcies.
 export const shortenLongPublications = async (now = new Date()): Promise<number> => {
-  const snapshot = await firestore
-    .collection("products")
-    .where("expires", ">", addDays(now, LONG_PUBLICATION_DAYS))
-    .get()
-  const updates = snapshot.docs.flatMap((doc) => {
-    const product = getObject<Product>(doc)
-    const expires = product && getShortenedExpires(product.expires, now)
-    return expires ? [{ objectID: doc.id, expires }] : []
-  })
+  const snapshot = await firestore.collection("products").select("expires").get()
+  const updates = getProductsToShorten(
+    snapshot.docs.map((doc) => ({ id: doc.id, expires: doc.get("expires") })),
+    now,
+  )
 
   await Promise.all(
     updates.map(({ objectID, expires }) =>
