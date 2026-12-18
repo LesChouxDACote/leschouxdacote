@@ -67,6 +67,12 @@ export interface DashboardRelaunchProducer {
   lastRepublished: number | null // timestamp ms
 }
 
+// Réponse de POST /api/shorten-publications : nombre d'annonces de plus de LONG_PUBLICATION_DAYS jours ramenées à
+// SHORTENED_PUBLICATION_DAYS jours
+export interface ShortenPublicationsResponse extends ApiResponse<never> {
+  shortened?: number
+}
+
 export interface DashboardResponse {
   slots: {
     upcoming: number
