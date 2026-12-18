@@ -52,6 +52,18 @@ test.describe("Tableau de bord", () => {
     expect(response.status()).toBe(403)
   })
 
+  test("le raccourcissement des annonces de plus de 1000 jours est refusé à un compte non administrateur", async ({
+    page,
+    request,
+  }) => {
+    const anonymous = await request.post("/api/shorten-publications", { data: {} })
+    expect(anonymous.status()).toBe(403)
+    await login(page, "buyer")
+    const token = await getIdToken(page)
+    const response = await request.post("/api/shorten-publications", { headers: { "X-Token": token }, data: {} })
+    expect(response.status()).toBe(403)
+  })
+
   test("les exemples d'e-mails de relance sont refusés à un compte non administrateur", async ({ page, request }) => {
     await login(page, "producer")
     const token = await getIdToken(page)

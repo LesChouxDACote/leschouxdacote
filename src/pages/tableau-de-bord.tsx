@@ -5,7 +5,7 @@ import { ValidationError } from "src/components/Form"
 import Link from "src/components/Link"
 import Loader from "src/components/Loader"
 import { Text } from "src/components/Text"
-import { COLORS, LAYOUT, RADIUS, SIZES } from "src/constants"
+import { COLORS, LAYOUT, LONG_PUBLICATION_DAYS, RADIUS, SHORTENED_PUBLICATION_DAYS, SIZES } from "src/constants"
 import {
   PRODUCER_EMAIL_LABELS,
   PRODUCER_EMAIL_TYPES,
@@ -37,6 +37,7 @@ import type {
   DashboardProductStatus,
   DashboardRelaunchProducer,
   DashboardResponse,
+  ShortenPublicationsResponse,
 } from "src/models/Dashboard"
 
 const Container = styled.div`
@@ -175,6 +176,16 @@ const ListFooter = styled.div`
 `
 const Muted = styled(Text)`
   color: ${COLORS.muted};
+`
+const ShortenBar = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 15px;
+  p {
+    margin: 0;
+  }
 `
 const SubTitle = styled.h3`
   margin: 25px 0 10px;
@@ -448,6 +459,54 @@ const RELAUNCH_COLUMNS: { column: RelaunchSortColumn; label: string; number?: bo
   { column: "lastRepublished", label: "Dernière remise en ligne", number: true },
 ]
 
+// Ramène à SHORTENED_PUBLICATION_DAYS jours les anciennes annonces publiées pour plus de LONG_PUBLICATION_DAYS jours,
+// puis recharge le tableau de bord. Le message est gardé par le tableau de bord : le rechargement démonte ce bouton.
+const ShortenPublications = ({
+  message,
+  setMessage,
+  onDone,
+}: {
+  message: string | null
+  setMessage: (message: string | null) => void
+  onDone: () => void
+}) => {
+  const [running, setRunning] = useState(false)
+
+  const shorten = async () => {
+    if (
+      !window.confirm(
+        `Les annonces auxquelles il reste plus de ${LONG_PUBLICATION_DAYS} jours n'auront plus que ${SHORTENED_PUBLICATION_DAYS} jours de publication. Continuer ?`,
+      )
+    ) {
+      return
+    }
+    setRunning(true)
+    setMessage(null)
+    try {
+      const { shortened = 0 } = (await api.post("shorten-publications", {})) as ShortenPublicationsResponse
+      setMessage(
+        shortened
+          ? `${shortened} annonce${shortened > 1 ? "s" : ""} raccourcie${shortened > 1 ? "s" : ""} à ${SHORTENED_PUBLICATION_DAYS} jours`
+          : `Aucune annonce de plus de ${LONG_PUBLICATION_DAYS} jours`,
+      )
+      onDone()
+    } catch {
+      setMessage("Impossible de raccourcir les annonces, veuillez réessayer")
+    } finally {
+      setRunning(false)
+    }
+  }
+
+  return (
+    <ShortenBar>
+      <Button type="button" onClick={shorten} disabled={running}>
+        {running ? "Raccourcissement…" : `Raccourcir les annonces de plus de ${LONG_PUBLICATION_DAYS} jours`}
+      </Button>
+      {message && <Muted role="status">{message}</Muted>}
+    </ShortenBar>
+  )
+}
+
 const SampleButtons = () => {
   const [sending, setSending] = useState<ProducerEmailType | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -600,6 +659,7 @@ export const Dashboard = () => {
   const [data, setData] = useState<DashboardResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [shortenMessage, setShortenMessage] = useState<string | null>(null)
 
   const fetchData = useCallback(async () => {
     setLoading(true)
@@ -696,6 +756,7 @@ export const Dashboard = () => {
 
             <Section>
               <SectionTitle>Annonces</SectionTitle>
+              <ShortenPublications message={shortenMessage} setMessage={setShortenMessage} onDone={fetchData} />
               <ProductsTable products={data.products} />
             </Section>
 
