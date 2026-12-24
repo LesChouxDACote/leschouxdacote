@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto"
 import { existsSync, readFileSync } from "fs"
 import { join } from "path"
 import type { PlaywrightTestConfig } from "@playwright/test"
@@ -17,13 +18,22 @@ if (existsSync(envPath)) {
 
 const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000"
 
+// Le navigateur de l'image de Kedalia (scripts/e2e.sh), qui n'a pas celui que « playwright install » télécharge
+const kedaliaChromium = process.env.E2E_CHROMIUM
+
+// Ce run, dans le titre de son annonce de test : minute de départ (depuis 1970) et identifiant. Posé une seule fois :
+// les workers héritent de l'environnement, et une reprise après échec retrouve la même annonce.
+const startMinute = Math.floor(Date.now() / 60_000)
+process.env.E2E_RUN_ID ||= `${startMinute}-${process.env.GITHUB_RUN_ID || randomBytes(4).toString("hex")}`
+
 const config: PlaywrightTestConfig = {
   testDir: "./tests",
   timeout: 60000,
   expect: { timeout: 10000 },
   // Exécution séquentielle et ordonnée : les projets sont lancés dans l'ordre de la liste
-  // (consultation → authentification → publication → reservations → compte). La publication
-  // crée l'annonce de test, les réservations la consomment puis la suppriment.
+  // (consultation → authentification → publication → compte → reservations → nettoyage). La publication
+  // crée l'annonce de test, les réservations la consomment puis la suppriment : les lancer seules
+  // lance d'abord la publication. Le nettoyage passe après elles, réussies ou non.
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -36,14 +46,17 @@ const config: PlaywrightTestConfig = {
     actionTimeout: 15000,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    // la vidéo demande le ffmpeg de « playwright install »
+    video: kedaliaChromium ? "off" : "retain-on-failure",
+    ...(kedaliaChromium ? { launchOptions: { executablePath: kedaliaChromium } } : {}),
   },
   projects: [
     { name: "consultation", testMatch: /consultation\.spec\.ts/ },
     { name: "authentification", testMatch: /authentification\.spec\.ts/ },
-    { name: "publication", testMatch: /publication\.spec\.ts/ },
-    { name: "reservations", testMatch: /reservations\.spec\.ts/ },
+    { name: "publication", testMatch: /publication\.spec\.ts/, teardown: "nettoyage" },
+    { name: "reservations", testMatch: /reservations\.spec\.ts/, dependencies: ["publication"] },
     { name: "compte", testMatch: /compte\.spec\.ts/ },
+    { name: "nettoyage", testMatch: /nettoyage\.spec\.ts/ },
   ],
   // Contre un serveur distant (dev), pas de webServer local : la variable E2E_BASE_URL
   // l'active et le build local n'est pas nécessaire.

@@ -6,7 +6,7 @@ import { acceptDialogs, expectAlertOnce } from "../helpers/dialogs"
 import {
   addSlot,
   addSlotReservation,
-  deleteTestProduct,
+  deleteTestProducts,
   fillProductForm,
   findTestProductId,
   getSlotCard,
@@ -46,14 +46,9 @@ test.describe.serial("Publication d'annonce", () => {
 
   test("nettoyage d'une éventuelle annonce de test précédente", async ({ page }) => {
     await login(page, "producer")
-    await gotoMyProducts(page)
-    // Auto-réparation : si une exécution précédente a échoué avant la suppression, l'annonce
-    // de test est encore là — on la supprime pour repartir d'un état propre.
-    const existing = getTestProductCard(page)
-    await existing.waitFor({ timeout: 10000 }).catch(() => undefined)
-    if ((await existing.count()) > 0) {
-      await deleteTestProduct(page)
-    }
+    // Auto-réparation : l'annonce d'un essai précédent de ce run, ou d'un run tué avant sa suppression, est encore
+    // là — on la supprime pour repartir d'un état propre.
+    await deleteTestProducts(page)
   })
 
   test("création d'une annonce avec créneau et réservation", async ({ page }) => {

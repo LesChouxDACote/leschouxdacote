@@ -13,15 +13,18 @@ Le build de l'application reste inchangé : Playwright lance `yarn serve` (build
 
 ## Ordre d'exécution
 
-`workers: 1`, `fullyParallel: false` et des projets ordonnés (Playwright lance les projets dans l'ordre de la liste du config) :
+`workers: 1`, `fullyParallel: false` et des projets ordonnés (l'ordre de la liste du config, puis les projets qui dépendent d'un autre) :
 
 1. `consultation` — parcours anonymes
 2. `authentification` — connexion/inscription/déconnexion/mot de passe oublié
-3. `publication` — le producteur crée « [Test E2E] Panier de légumes de saison » (avec créneau + réservation), la modifie, la désactive/réactive
-4. `reservations` — l'acheteur réserve, modifie, annule ; le producteur consulte (dans la carte du créneau) ; l'annonce de test est supprimée en fin de parcours
-5. `compte` — profil et alertes
+3. `publication` — le producteur crée « [Test E2E <run>] Panier de légumes de saison » (avec créneau + réservation), la modifie, la désactive/réactive
+4. `compte` — profil et alertes
+5. `reservations` — l'acheteur réserve, modifie, annule ; le producteur consulte (dans la carte du créneau) ; l'annonce de test est supprimée en fin de parcours
+6. `nettoyage` — supprime l'annonce de test si elle est encore là, même quand les parcours ont échoué
 
-Les suites `publication` et `reservations` sont `describe.serial` et partagent l'état via l'application elle-même : `publication` crée l'annonce, `reservations` la retrouve via « Mes annonces », la consomme et la supprime. Un test de nettoyage en tête de `publication` supprime une éventuelle annonce résiduelle d'une exécution précédente interrompue.
+Les suites `publication` et `reservations` sont `describe.serial` et partagent l'état via l'application elle-même : `publication` crée l'annonce, `reservations` la retrouve via « Mes annonces », la consomme et la supprime. Lancer `reservations` seul lance donc `publication` d'abord ; si `publication` échoue, `reservations` ne tourne pas.
+
+Chaque run a sa propre annonce de test : son titre porte la minute de départ et l'identifiant du run (`E2E_RUN_ID`, posé par `playwright.config.ts`). Un run de GitHub et un run de Kedalia peuvent ainsi tourner en même temps sans se prendre leur annonce ; les comptes de test, eux, restent communs. Le nettoyage, en tête de `publication` et en fin de run, supprime l'annonce du run et celles des runs partis depuis plus de deux heures (interrompus avant leur fin).
 
 ## Prérequis
 
@@ -44,9 +47,13 @@ yarn test:e2e:report     # rapport HTML du dernier run (e2e/playwright-report)
 
 Ou directement dans `e2e/` : `yarn install`, `yarn run install-browsers`, puis `yarn test`.
 
+## Depuis Kedalia
+
+L'assistant de Kedalia lance la même suite contre l'Aperçu de la conversation, par `scripts/e2e.sh`. Le script refuse de partir sans l'adresse de l'Aperçu, hors du projet Firebase de dev, ou s'il manque un des quatre comptes `TEST_*` : ils se renseignent dans les variables Coolify de l'application. Le navigateur est celui de l'image de Kedalia, sans vidéo.
+
 ## Points de vigilance
 
-- **Vraies données dev, e-mails bloqués ou capturés dans Mailtrap** : les tests créent/modifient/suppriment des documents Firestore réels, mais n'envoient plus de vrais e-mails via Mailjet (`E2E_DISABLE_REAL_MAIL=1` passé au serveur local). Si `MAILTRAP_TOKEN` et `MAILTRAP_INBOX_ID` sont renseignés, les e-mails (« mot de passe oublié » et notifications de réservation) sont envoyés dans la boîte de test Mailtrap. N'utiliser que l'environnement de développement.
+- **Vraies données dev, e-mails bloqués ou capturés dans Mailtrap** : les tests créent/modifient/suppriment des documents Firestore réels, mais n'envoient plus de vrais e-mails via Mailjet (`E2E_DISABLE_REAL_MAIL=1` passé au serveur local). Si `MAILTRAP_TOKEN` et `MAILTRAP_INBOX_ID` sont renseignés, les e-mails (« mot de passe oublié » et notifications de réservation) sont envoyés dans la boîte de test Mailtrap. Dans l'Aperçu de Kedalia, ils restent dans son capteur (« Mails »). N'utiliser que l'environnement de développement.
 - **Sélecteurs sans `data-testid`** : l'application n'en comporte pas ; les tests s'appuient sur `input[name=…]`, les labels MUI (`getByLabel`), les rôles ARIA et des textes français. Attention aux apostrophes typographiques (U+2019) dans certains libellés (« Désactiver l’annonce », « Confirmez-vous l’annulation… ») contre des apostrophes droites ailleurs.
 - **Dépendances réseau externes** : Google Places (adresse de l'annonce, champ « Où ? ») et Mapbox (carte). Les tests de recherche contournent Places via l'URL directe (`ll=…`), mais la création d'annonce dépend réellement de Places — des retries (2 en CI) sont configurés pour absorber la variabilité.
 - **ISR** : les fiches annonces sont revalidées toutes les 60 s ; les tests attendent explicitement les textes concernés (timeout généreux).
