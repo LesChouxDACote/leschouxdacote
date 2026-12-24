@@ -1,6 +1,6 @@
 import { expect, Page } from "@playwright/test"
 
-import { TEST_PRODUCT_DESCRIPTION, TEST_PRODUCT_PRICE, TEST_PRODUCT_TITLE } from "./config"
+import { isStaleTestTitle, TEST_PRODUCT_DESCRIPTION, TEST_PRODUCT_PRICE, TEST_PRODUCT_TITLE } from "./config"
 
 export interface TestSlot {
   date: string
@@ -116,10 +116,10 @@ export function submitProductForm(page: Page) {
 // Carte de l'annonce de test sur « Mes annonces » : le h4 (titre, lien vers la fiche publique) remonte de 3 div
 // jusqu'au conteneur de la carte, qui porte les actions (édition, suppression, statut). Le sélecteur est
 // borné à <main> pour exclure les modales (rendues dans un portail hors du main).
-export function getTestProductCard(page: Page) {
+export function getTestProductCard(page: Page, title = TEST_PRODUCT_TITLE) {
   return page
     .locator("main")
-    .getByRole("heading", { name: TEST_PRODUCT_TITLE, exact: true })
+    .getByRole("heading", { name: title, exact: true })
     .locator("xpath=ancestor::div[3]")
 }
 
@@ -153,12 +153,26 @@ export async function findTestProductId(page: Page): Promise<string> {
   return href.split("/").pop() as string
 }
 
-export async function deleteTestProduct(page: Page) {
+export async function deleteTestProduct(page: Page, title = TEST_PRODUCT_TITLE) {
   await gotoMyProducts(page)
-  const card = getTestProductCard(page)
+  const card = getTestProductCard(page, title)
   await card.waitFor({ timeout: 20000 })
   await card.getByRole("button", { name: "Supprimer l’annonce" }).click()
   await page.getByText("Supprimer définitivement l’annonce ?", { exact: true }).waitFor()
   await page.getByRole("button", { name: "Valider" }).first().click()
-  await expect(getTestProductCard(page)).toHaveCount(0)
+  await expect(card).toHaveCount(0)
+}
+
+// Supprime l'annonce de ce run, si elle est là, et celles des runs finis ou tués. Celle d'un autre run en cours reste.
+export async function deleteTestProducts(page: Page) {
+  await gotoMyProducts(page)
+  // la liste est chargée quand ses onglets, ou le message d'une liste vide, sont là
+  const loaded = page.getByRole("tab").first().or(page.getByText("Vous n’avez pas encore d’annonce."))
+  await loaded.waitFor({ timeout: 20000 })
+  const titles = await page.locator("main").getByRole("heading").allTextContents()
+  for (const title of titles.map((text) => text.trim())) {
+    if (title === TEST_PRODUCT_TITLE || isStaleTestTitle(title)) {
+      await deleteTestProduct(page, title)
+    }
+  }
 }

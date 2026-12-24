@@ -1,7 +1,7 @@
 name: E2E tests
 
 # Sur chaque pull request vers develop (dont celles de Kedalia, qui lit ce run avant de publier) et après chaque push
-# sur develop. Une seule exécution à la fois : les tests partagent l'annonce de test et les comptes du Firebase de dev,
+# sur develop. Une seule exécution à la fois : les tests partagent les comptes du Firebase de dev,
 # deux exécutions en parallèle se marcheraient dessus.
 on:
   workflow_dispatch: {}
