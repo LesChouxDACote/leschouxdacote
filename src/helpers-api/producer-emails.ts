@@ -106,7 +106,7 @@ const layout = (title: string, body: string, footer: string) => `<!DOCTYPE html>
             <tr>
               <td style="padding:28px;">
                 ${body}
-                <p style="margin:20px 0 0;">À très bientôt sur Les Choux d'à Côté,<br /><strong>Anthony Nguyen</strong></p>
+                <p style="margin:20px 0 0;">À très bientôt,<br /><strong>L'équipe Les Choux d'à Côté</strong></p>
               </td>
             </tr>
             <tr>
@@ -192,8 +192,8 @@ export const buildRelaunchEmail = (
     "",
     ...products.flatMap((product) => productText(product, emailId, now, status(product))),
     "",
-    "À très bientôt sur Les Choux d'à Côté,",
-    "Anthony Nguyen",
+    "À très bientôt,",
+    "L'équipe Les Choux d'à Côté",
     `Contact : ${CONTACT_EMAIL}`,
     "",
     `Modifier vos alertes : ${alertsUrl()}`,
@@ -285,8 +285,8 @@ export const buildReportEmail = (
     "",
     ...sectionText,
     "",
-    "À très bientôt sur Les Choux d'à Côté,",
-    "Anthony Nguyen",
+    "À très bientôt,",
+    "L'équipe Les Choux d'à Côté",
     `Contact : ${CONTACT_EMAIL}`,
     "",
     `Ne plus recevoir ce bilan : ${alertsUrl()}`,

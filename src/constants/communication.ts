@@ -445,7 +445,7 @@ export const buildNewsletterEmail = (baseUrl: string, unsubscribeUrl?: string): 
                   <a href="${publishUrl}" style="color:${COLORS.green};font-weight:bold;">Publiez ou mettez à jour une annonce avec vos créneaux de retrait.</a>
                 </p>
 
-                <p style="margin:0;">À très bientôt sur Les Choux d'à Côté,<br /><strong>Anthony Nguyen</strong></p>
+                <p style="margin:0;">À très bientôt,<br /><strong>L'équipe Les Choux d'à Côté</strong></p>
               </td>
             </tr>
             <tr>
@@ -495,8 +495,8 @@ export const buildNewsletterEmail = (baseUrl: string, unsubscribeUrl?: string): 
     `Voir les produits près de chez vous : ${searchUrl}`,
     `Producteurs — publier ou mettre à jour une annonce : ${publishUrl}`,
     "",
-    "À très bientôt sur Les Choux d'à Côté,",
-    "Anthony Nguyen",
+    "À très bientôt,",
+    "L'équipe Les Choux d'à Côté",
     `Contact : ${CONTACT_EMAIL}`,
     "",
     `Se désinscrire des actualités : ${unsubscribeLink}`,

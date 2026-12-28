@@ -220,7 +220,7 @@ export const buildProducerStatsEmail = (
                   </tr>
                 </table>
 
-                <p style="margin:0;">À très bientôt sur Les Choux d'à Côté,<br /><strong>Anthony Nguyen</strong></p>
+                <p style="margin:0;">À très bientôt,<br /><strong>L'équipe Les Choux d'à Côté</strong></p>
               </td>
             </tr>
             <tr>
@@ -283,8 +283,8 @@ export const buildProducerStatsEmail = (
     "",
     `Voir toutes mes annonces : ${accountUrl}`,
     "",
-    "À très bientôt sur Les Choux d'à Côté,",
-    "Anthony Nguyen",
+    "À très bientôt,",
+    "L'équipe Les Choux d'à Côté",
     `Contact : ${CONTACT_EMAIL}`,
     "",
     "Les vues sont comptées depuis la publication de chaque annonce ; les vôtres ne sont pas comptées.",
