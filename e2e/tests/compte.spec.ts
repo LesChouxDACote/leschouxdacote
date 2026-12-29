@@ -160,6 +160,13 @@ test.describe.serial("Abonnés du producteur", () => {
     test.skip(!hasAccounts(), "Comptes de test absents (TEST_BUYER_*/TEST_PRODUCER_* non renseignés)")
   })
 
+  test("un compte acheteur n'a pas de page producteur", async ({ page }) => {
+    await login(page, "buyer")
+    const buyerUid = await getCurrentUid(page)
+    const response = await page.goto(`/producteur/${buyerUid}`)
+    expect(response?.status()).toBe(404)
+  })
+
   test("l'acheteur suit le producteur", async ({ page }) => {
     await login(page, "producer")
     producerUid = await getCurrentUid(page)

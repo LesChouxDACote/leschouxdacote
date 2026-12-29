@@ -4,16 +4,25 @@ import type { GetStaticPaths, GetStaticProps } from "next"
 import type { ParsedUrlQuery } from "querystring"
 import PinIcon from "src/assets/pin.svg"
 import ProductCard from "src/cards/ProductCard"
+import Breadcrumb, { Crumb } from "src/components/Breadcrumb"
 import FollowButton from "src/components/FollowButton"
 import Products from "src/components/Products"
 import { COLORS, ISR_REVALIDATE, LAYOUT, SIZES, USER_ROLE } from "src/constants"
+import {
+  getDepartmentByCode,
+  getDepartmentCodeFromAddress,
+  getDepartmentPath,
+  getDepartmentRegion,
+} from "src/constants/regions"
 import { firestore, getObject } from "src/helpers-api/firebase"
-import { formatPhone, getMapsLink, getMetaDescription } from "src/helpers/text"
-import { getSiteUrl } from "src/helpers/url"
+import { toPublicProducer } from "src/helpers-api/producer"
+import { isProductActive } from "src/helpers/date"
+import { atCity, formatPhone, getMapsLink, getMetaDescription, s, splitAddress } from "src/helpers/text"
+import { getIdFromParam, getProducerPath, getProducerSlug, getSiteUrl } from "src/helpers/url"
 import Layout from "src/layout"
 import { ProductEncoded, ProductSchema } from "src/models/Product"
 import ErrorPage from "src/pages/_error"
-import type { Producer } from "src/types/model"
+import type { Producer, PublicProducer } from "src/types/model"
 
 const Title = styled.h1`
   a {
@@ -39,38 +48,93 @@ interface Params extends ParsedUrlQuery {
 }
 
 interface Props {
-  producer: Producer | null
-  products?: readonly ProductEncoded[]
+  producer: PublicProducer | null
+  // annonces en ligne et annonces terminées, au moment où la page a été générée
+  products?: ProductEncoded[]
+  pastProducts?: ProductEncoded[]
 }
 
-const ProducerPage = ({ producer, products }: Props) => {
+const ProducerPage = ({ producer, products = [], pastProducts = [] }: Props) => {
   if (!producer) {
     return <ErrorPage statusCode={404} title="Producteur introuvable" />
   }
 
-  const producerUrl = `${getSiteUrl()}/producteur/${producer.objectID}`
-  const intro = producer.address ? `${producer.name}, ${producer.address}` : producer.name
+  const siteUrl = getSiteUrl()
+  const producerPath = getProducerPath(producer)
+  const producerUrl = `${siteUrl}${producerPath}`
 
-  // Commerce local schema.org : nom, adresse et téléphone du producteur dans les résultats de recherche
+  const { street, postalCode, city } = splitAddress(producer.address)
+  const code = getDepartmentCodeFromAddress(producer.address)
+  const department = code ? getDepartmentByCode(code) : null
+  const region = code ? getDepartmentRegion(code) : null
+
+  const activity = city ? `producteur local ${atCity(city)}` : "producteur local"
+  const title = `${producer.name} – ${activity}${city && department ? ` (${department.code})` : ""}`
+  // photo de l'annonce en ligne la plus récente (les annonces arrivent triées)
+  const photo = products.find((product) => product.photo)?.photo
+
+  const crumbs: Crumb[] = department
+    ? [
+        { name: "Accueil", href: "/" },
+        ...(region ? [{ name: region.name }] : []),
+        { name: department.name, href: getDepartmentPath(department) },
+        { name: producer.name },
+      ]
+    : []
+
+  // Commerce local schema.org (nom, adresse, téléphone, photo) et fil d'Ariane Accueil › Département › Producteur
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "LocalBusiness",
-    name: producer.name,
-    description: producer.description,
-    url: producerUrl,
-    telephone: producer.phone || undefined,
-    address: producer.address || undefined,
-    image: `${getSiteUrl()}/opengraph.jpg`,
+    "@graph": [
+      {
+        "@type": "LocalBusiness",
+        name: producer.name,
+        description: producer.description,
+        url: producerUrl,
+        telephone: producer.phone || undefined,
+        address: city
+          ? {
+              "@type": "PostalAddress",
+              streetAddress: street,
+              postalCode,
+              addressLocality: city,
+              addressCountry: "FR",
+            }
+          : producer.address || undefined,
+        image: photo || `${siteUrl}/opengraph.jpg`,
+      },
+      ...(department
+        ? [
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Accueil", item: `${siteUrl}/` },
+                {
+                  "@type": "ListItem",
+                  position: 2,
+                  name: department.name,
+                  item: `${siteUrl}${getDepartmentPath(department)}`,
+                },
+                { "@type": "ListItem", position: 3, name: producer.name, item: producerUrl },
+              ],
+            },
+          ]
+        : []),
+    ],
   }
 
   return (
     <Layout
-      title={producer.name}
-      ogTitle={producer.name}
-      description={getMetaDescription(intro, producer.description)}
+      title={title}
+      ogTitle={title}
+      description={getMetaDescription(`${producer.name}, ${activity}`, producer.description)}
       canonical={producerUrl}
+      image={photo}
+      largeImage={Boolean(photo)}
+      noindex={products.length === 0}
       jsonLd={jsonLd}
     >
+      {crumbs.length > 0 && <Breadcrumb items={crumbs} />}
       <Title>
         {producer.name}
         <br />
@@ -89,11 +153,21 @@ const ProducerPage = ({ producer, products }: Props) => {
         <a href={`tel:${producer.phone}`}>{formatPhone(producer.phone)}</a>
       </p>
       <FollowButton producer={producer.objectID} />
-      {products && (
+      <h2>
+        {products.length > 0 ? `${products.length} annonce${s(products.length)} en ligne` : "Aucune annonce en ligne"}
+      </h2>
+      {products.length > 0 && (
+        <Products $col={3}>
+          {products.map((product) => (
+            <ProductCard key={product.objectID} product={product} />
+          ))}
+        </Products>
+      )}
+      {pastProducts.length > 0 && (
         <>
-          <h2>{products.length} annonces en ligne</h2>
+          <h2>Anciennes annonces</h2>
           <Products $col={3}>
-            {products.map((product) => (
+            {pastProducts.map((product) => (
               <ProductCard key={product.objectID} product={product} />
             ))}
           </Products>
@@ -104,13 +178,21 @@ const ProducerPage = ({ producer, products }: Props) => {
 }
 
 export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) => {
-  const { id } = params as Params
+  const { id: param } = params as Params
+  const id = getIdFromParam(param)
+  if (!id) {
+    return { notFound: true }
+  }
   const producer = getObject<Producer>(await firestore.collection("users").doc(id).get())
-  if (!producer) {
+  // un compte acheteur n'a pas de page : elle montrerait son adresse e-mail
+  if (!producer || producer.role !== USER_ROLE.PRODUCER) {
     return { notFound: true }
   }
 
-  const props: Props = { producer }
+  // Ancienne adresse (identifiant seul), nom ou ville modifiés : renvoi permanent vers l'adresse actuelle
+  if (param !== getProducerSlug(producer)) {
+    return { redirect: { destination: getProducerPath(producer), permanent: true }, revalidate: ISR_REVALIDATE }
+  }
 
   const { docs } = await firestore.collection("products").where("uid", "==", id).get()
 
@@ -119,17 +201,25 @@ export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) 
     Sc.decodeUnknownSync(Sc.Array(ProductSchema)),
     Sc.encodeSync(Sc.Array(ProductSchema)),
   )
+  // les plus récentes d'abord
+  const sorted = [...products].sort((a, b) => (b.published ?? b.created) - (a.published ?? a.created))
+  const now = Date.now()
 
-  props.products = products //.filter(({ expires }) => expires && expires > Date.now())
-
-  return { props, revalidate: ISR_REVALIDATE }
+  return {
+    props: {
+      producer: toPublicProducer(producer),
+      products: sorted.filter(({ expires }) => isProductActive(expires, now)),
+      pastProducts: sorted.filter(({ expires }) => !isProductActive(expires, now)),
+    },
+    revalidate: ISR_REVALIDATE,
+  }
 }
 
 export const getStaticPaths: GetStaticPaths<Params> = async () => {
   const producers = await firestore.collection("users").where("role", "==", USER_ROLE.PRODUCER).get()
 
   return {
-    paths: producers.docs.map((doc) => ({ params: { id: doc.id } })),
+    paths: producers.docs.map((doc) => ({ params: { id: getProducerSlug(getObject(doc) as Producer) } })),
     fallback: "blocking",
   }
 }

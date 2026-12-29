@@ -4,6 +4,7 @@ import type { GetStaticPaths, GetStaticProps } from "next"
 import NextLink from "next/link"
 import type { ParsedUrlQuery } from "querystring"
 import ProductCard from "src/cards/ProductCard"
+import Breadcrumb from "src/components/Breadcrumb"
 import { LinkButton } from "src/components/Button"
 import Products from "src/components/Products"
 import { COLORS, ISR_REVALIDATE, LAYOUT, RADIUS, SIZES, USER_ROLE } from "src/constants"
@@ -20,7 +21,7 @@ import {
 } from "src/constants/regions"
 import { firestore, getObject } from "src/helpers-api/firebase"
 import { isProductActive } from "src/helpers/date"
-import { getSiteUrl } from "src/helpers/url"
+import { getProducerPath, getSiteUrl } from "src/helpers/url"
 import Layout from "src/layout"
 import { ProductEncoded, ProductSchema } from "src/models/Product"
 import type { Producer } from "src/types/model"
@@ -28,24 +29,6 @@ import type { Producer } from "src/types/model"
 // Page « Producteurs locaux en … » d'un département : annonces en ligne et producteurs installés, pour les moteurs
 // de recherche. Sans annonce en ligne, la page reste accessible (menu des régions) mais n'est pas indexée.
 
-const Breadcrumb = styled.nav`
-  font-size: ${SIZES.small}px;
-  color: ${COLORS.muted};
-  ol {
-    display: flex;
-    flex-wrap: wrap;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  li + li::before {
-    content: "›";
-    margin: 0 8px;
-  }
-  a {
-    color: ${COLORS.muted};
-  }
-`
 const Intro = styled.section`
   background-color: ${COLORS.white};
   border: 1px solid ${COLORS.border};
@@ -101,6 +84,7 @@ interface Params extends ParsedUrlQuery {
 interface ProducerLink {
   objectID: string
   name: string
+  address: string
   products: number
 }
 
@@ -161,15 +145,7 @@ const DepartmentPage = ({ department, products, producers }: Props) => {
       jsonLd={jsonLd}
       noindex={empty}
     >
-      <Breadcrumb aria-label="Fil d'Ariane">
-        <ol>
-          <li>
-            <NextLink href="/">Accueil</NextLink>
-          </li>
-          {region && <li>{region.name}</li>}
-          <li aria-current="page">{name}</li>
-        </ol>
-      </Breadcrumb>
+      <Breadcrumb items={[{ name: "Accueil", href: "/" }, ...(region ? [{ name: region.name }] : []), { name }]} />
       <h1>
         Producteurs locaux {place} ({code})
       </h1>
@@ -219,7 +195,7 @@ const DepartmentPage = ({ department, products, producers }: Props) => {
           <LinkList>
             {producers.map((producer) => (
               <li key={producer.objectID}>
-                <NextLink href={`/producteur/${producer.objectID}`}>{producer.name}</NextLink>
+                <NextLink href={getProducerPath(producer)}>{producer.name}</NextLink>
                 {producer.products > 0 && (
                   <span>
                     {" "}
@@ -276,7 +252,7 @@ export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) 
     .map((doc) => getObject<Producer>(doc))
     .filter((producer): producer is Producer => Boolean(producer?.name))
     .filter((producer) => getDepartmentCodeFromAddress(producer.address) === code)
-    .map(({ objectID, name }) => ({ objectID, name, products: counts.get(objectID) ?? 0 }))
+    .map(({ objectID, name, address }) => ({ objectID, name, address, products: counts.get(objectID) ?? 0 }))
     .sort((a, b) => b.products - a.products || a.name.localeCompare(b.name, "fr"))
 
   return { props: { department, products, producers }, revalidate: ISR_REVALIDATE }

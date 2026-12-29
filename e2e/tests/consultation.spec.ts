@@ -1,9 +1,32 @@
-import { expect, test } from "@playwright/test"
+import { APIRequestContext, expect, Page, test } from "@playwright/test"
+
+import { atCity, splitAddress } from "../../src/helpers/text"
 
 // Parcours de consultation (anonyme) : accueil, recherche, fiche annonce, fiche producteur.
 // La recherche passe par l'URL (paramètre ll) pour ne pas dépendre de Google Places.
 
 const SEARCH_URL = "/recherche?ll=43.6047,1.4442"
+
+// le premier producteur du plan du site : il a au moins une annonce en ligne
+const getActiveProducer = async (request: APIRequestContext) => {
+  const xml = await (await request.get("/sitemap.xml")).text()
+  const path = xml.match(/<loc>[^<]*(\/producteur\/[^<]+)<\/loc>/)?.[1]
+  expect(path).toBeTruthy()
+  return { path: path as string, xml }
+}
+
+// ce que la page reçoit du producteur, lisible dans son code source
+const getPageProducer = async (page: Page): Promise<Record<string, string>> =>
+  JSON.parse((await page.locator("#__NEXT_DATA__").textContent()) as string).props.pageProps.producer
+
+// adresses des annonces d'une section de la fiche producteur (chaque carte a plusieurs liens vers son annonce)
+const getSectionAds = async (page: Page, heading: RegExp) => {
+  const links = page.locator("h2", { hasText: heading }).locator("xpath=following-sibling::*[1]")
+  const hrefs = await links
+    .locator("a[href^='/annonce/']")
+    .evaluateAll((items) => items.map((item) => item.getAttribute("href") as string))
+  return [...new Set(hrefs)]
+}
 
 test.describe("Consultation", () => {
   test("l'accueil affiche le titre, et la barre de recherche et le filtre bio dans le header", async ({ page }) => {
@@ -391,7 +414,7 @@ test.describe("Consultation", () => {
     await producerLink.click()
     // Le h1 de la fiche producteur contient aussi l'adresse : correspondance partielle.
     await expect(page.getByRole("heading", { name: producerName }).first()).toBeVisible()
-    await expect(page.getByText(/annonces en ligne/).first()).toBeVisible()
+    await expect(page.getByRole("heading", { level: 2, name: /annonces? en ligne/ })).toBeVisible()
   })
 
   test("la fiche producteur a une adresse de référence et se présente comme un commerce local", async ({ page }) => {
@@ -412,11 +435,121 @@ test.describe("Consultation", () => {
     await expect(page.locator("meta[property='og:url']")).toHaveAttribute("content", canonical as string)
 
     const jsonLd = JSON.parse((await page.locator("script[type='application/ld+json']").textContent()) as string)
-    expect(jsonLd["@type"]).toBe("LocalBusiness")
-    expect(jsonLd.name).toBe(producerName)
-    expect(jsonLd.url).toBe(canonical)
+    const business = jsonLd["@graph"].find((item: { "@type": string }) => item["@type"] === "LocalBusiness")
+    expect(business.name).toBe(producerName)
+    expect(business.url).toBe(canonical)
     const description = await page.locator("meta[name='description']").getAttribute("content")
     expect((description as string).length).toBeLessThanOrEqual(155)
+  })
+
+  test("les pages producteur et annonce ne transmettent que les informations affichées du producteur", async ({
+    page,
+    request,
+  }) => {
+    const publicFields = ["address", "description", "email", "name", "objectID", "phone"]
+    const { path } = await getActiveProducer(request)
+    await page.goto(path)
+    expect(Object.keys(await getPageProducer(page)).sort()).toEqual(publicFields)
+
+    const [ad] = await getSectionAds(page, /en ligne/)
+    await page.goto(ad)
+    expect(Object.keys(await getPageProducer(page)).sort()).toEqual(publicFields)
+  })
+
+  test("l'ancienne adresse d'un producteur renvoie vers son adresse avec nom et ville", async ({ page, request }) => {
+    const { path } = await getActiveProducer(request)
+    expect(path).toMatch(/^\/producteur\/[a-z0-9-]+-[A-Za-z0-9]+$/)
+    const id = path.split("-").pop() as string
+
+    for (const old of [id, `ancien-nom-${id}`]) {
+      const response = await page.goto(`/producteur/${old}`)
+      expect(response?.ok()).toBe(true)
+      await expect(page).toHaveURL(new RegExp(`${path}$`))
+    }
+    for (const unknown of ["test-e2e-inexistant", "test-e2e-"]) {
+      expect((await page.goto(`/producteur/${unknown}`))?.status()).toBe(404)
+    }
+  })
+
+  test("la fiche producteur a son titre, sa photo, son chemin et ses annonces en ligne à part", async ({
+    page,
+    request,
+  }) => {
+    const { path, xml } = await getActiveProducer(request)
+    await page.goto(path)
+    const { name, address } = await getPageProducer(page)
+    await expect(page).toHaveTitle(/– producteur local/)
+    await expect(page.locator("meta[name='robots']")).toHaveCount(0)
+
+    // le nombre annoncé est celui des annonces de la section, toutes en ligne (donc dans le plan du site)
+    const online = await getSectionAds(page, /en ligne/)
+    const heading = await page.getByRole("heading", { level: 2, name: /annonces? en ligne/ }).innerText()
+    expect(Number.parseInt(heading, 10)).toBe(online.length)
+    for (const ad of online) {
+      expect(xml).toContain(`${ad}</loc>`)
+    }
+    for (const ad of await getSectionAds(page, /Anciennes annonces/)) {
+      expect(xml).not.toContain(`${ad}</loc>`)
+    }
+
+    const photo = await page.locator(`a[href='${online[0]}'] img`).first().getAttribute("src")
+    await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", photo as string)
+
+    const { postalCode, city } = splitAddress(address)
+    if (postalCode && city) {
+      await expect(page).toHaveTitle(/– producteur local (à|au|aux) .+ \((\d{2}|2[AB]|97\d)\) \|/)
+      const breadcrumb = page.getByRole("navigation", { name: "Fil d'Ariane" })
+      await expect(breadcrumb.locator("[aria-current='page']")).toHaveText(name)
+      await expect(breadcrumb.getByRole("link", { name: "Accueil" })).toHaveAttribute("href", "/")
+      await expect(breadcrumb.locator("a[href^='/producteurs-locaux/']")).toBeVisible()
+      const jsonLd = JSON.parse((await page.locator("script[type='application/ld+json']").textContent()) as string)
+      expect(jsonLd["@graph"].map((item: { "@type": string }) => item["@type"])).toContain("BreadcrumbList")
+    }
+  })
+
+  test("un producteur sans annonce en ligne garde sa page, sans être indexé", async ({ page, request }) => {
+    const sitemap = await (await request.get("/sitemap.xml")).text()
+    const departments = [...sitemap.matchAll(/<loc>[^<]*(\/producteurs-locaux\/[^<]+)<\/loc>/g)].map(([, loc]) => loc)
+    // le plan du site ne liste que les producteurs ayant une annonce en ligne : on cherche, parmi ceux des pages de
+    // département, un absent du plan
+    let path: string | undefined
+    for (const department of departments) {
+      await page.goto(department)
+      const hrefs = await page
+        .locator("li a[href^='/producteur/']")
+        .evaluateAll((links) => links.map((link) => link.getAttribute("href") as string))
+      path = hrefs.find((href) => !sitemap.includes(`${href}</loc>`))
+      if (path) {
+        break
+      }
+    }
+    test.skip(!path, "tous les producteurs listés ont une annonce en ligne")
+
+    await page.goto(path!)
+    await expect(page.getByRole("heading", { level: 2, name: "Aucune annonce en ligne" })).toBeVisible()
+    await expect(page.locator("meta[name='robots']")).toHaveAttribute("content", /noindex/)
+    await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", /opengraph\.jpg$/)
+  })
+
+  test("la rue et la ville sont lues dans l'adresse d'un producteur", () => {
+    expect(splitAddress("12 rue des Lilas, 33000 Bordeaux, France")).toEqual({
+      street: "12 rue des Lilas",
+      postalCode: "33000",
+      city: "Bordeaux",
+    })
+    expect(splitAddress("Rue de la Pique, Najac, France")).toEqual({ street: "Rue de la Pique", city: "Najac" })
+    expect(splitAddress("33000 Bordeaux Cedex")).toEqual({ postalCode: "33000", city: "Bordeaux" })
+    expect(splitAddress("La Ferme\n33000 Bordeaux")).toEqual({
+      street: "La Ferme",
+      postalCode: "33000",
+      city: "Bordeaux",
+    })
+    // sans code postal ni « France », ou avec un numéro à la place de la ville : pas de ville
+    expect(splitAddress("derrière l'église")).toEqual({})
+    expect(splitAddress("12 chemin des Prés, France")).toEqual({})
+    expect(atCity("Le Havre")).toBe("au Havre")
+    expect(atCity("Les Herbiers")).toBe("aux Herbiers")
+    expect(atCity("La Rochelle")).toBe("à La Rochelle")
   })
 
   test("les pages de connexion, d'inscription et de mot de passe oublié ne sont pas indexées", async ({ page }) => {

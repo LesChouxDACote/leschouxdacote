@@ -1,4 +1,4 @@
-import { ProductEncoded } from "src/models/Product"
+import type { ProductEncoded } from "src/models/Product"
 import type { Unit } from "src/types/model"
 
 interface FormattedUnit {
@@ -60,6 +60,53 @@ export const formatPhone = (num?: string) => {
 
 export const getMapsLink = ({ address }: { address?: string }) =>
   `https://www.google.com/maps/search/${encodeURIComponent(address ?? "")}`
+
+interface AddressParts {
+  street?: string
+  postalCode?: string
+  city?: string
+}
+
+// « 12 rue des Lilas, 33000 Bordeaux, France » ou « Rue de la Pique, Najac, France » : rue, code postal et ville.
+// Sans code postal, la ville n'est reconnue que devant « France » : une saisie libre n'en donne pas.
+export const splitAddress = (address?: string | null): AddressParts => {
+  const parts = (address ?? "")
+    .split(",")
+    // une saisie libre peut contenir des retours à la ligne
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+  const french = parts[parts.length - 1]?.toLowerCase() === "france"
+  if (french) {
+    parts.pop()
+  }
+
+  const index = parts.findIndex((part) => /\b\d{5}\b/.test(part))
+  if (index !== -1) {
+    const [, before, postalCode, after] = parts[index].match(/^(.*?)\b(\d{5})\b(.*)$/) as RegExpMatchArray
+    const street = [...parts.slice(0, index), before.trim()].filter(Boolean).join(", ")
+    const city = after.replace(/\bcedex\b.*$/i, "").trim()
+    return { street: street || undefined, postalCode, city: city || undefined }
+  }
+
+  const last = parts[parts.length - 1]
+  if (!french || !last || /\d/.test(last)) {
+    return {}
+  }
+  return { street: parts.slice(0, -1).join(", ") || undefined, city: last }
+}
+
+export const getCityFromAddress = (address?: string | null) => splitAddress(address).city
+
+// « à Bordeaux », « au Havre », « aux Sables-d'Olonne »
+export const atCity = (city: string) => {
+  if (/^le /i.test(city)) {
+    return `au ${city.slice(3)}`
+  }
+  if (/^les /i.test(city)) {
+    return `aux ${city.slice(4)}`
+  }
+  return `à ${city}`
+}
 
 export const getAbsoluteUrl = (path: string) => `${location.protocol}//${location.host}/${path}`
 

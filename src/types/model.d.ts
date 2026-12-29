@@ -66,6 +66,8 @@ interface Producer extends BaseUser {
   alertsReport?: boolean // bilan mensuel
 }
 type User = Buyer | Producer
+// Ce qu'une page publique reçoit d'un producteur (toPublicProducer)
+type PublicProducer = Pick<Producer, "objectID" | "name" | "address" | "description" | "email" | "phone">
 
 // E-mail de relance envoyé à un producteur. Firestore collection "producerEmails" (top-level : refusée par défaut
 // dans firestore.rules, lue et écrite uniquement par le SDK admin). Sert au suivi du tableau de bord.
