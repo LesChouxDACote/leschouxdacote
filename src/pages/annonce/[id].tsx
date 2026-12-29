@@ -14,6 +14,7 @@ import Tag, { FloatingTag } from "src/components/Tag"
 import { Text } from "src/components/Text"
 import { COLORS, ISR_REVALIDATE, LAYOUT, RADIUS, SIZES } from "src/constants"
 import { firestore, getObject } from "src/helpers-api/firebase"
+import { toPublicProducer } from "src/helpers-api/producer"
 import api from "src/helpers/api"
 import { useUser } from "src/helpers/auth"
 import { isProductActive } from "src/helpers/date"
@@ -25,12 +26,12 @@ import {
   getMapsLink,
   getMetaDescription,
 } from "src/helpers/text"
-import { getProductIdFromParam, getProductPath, getProductSlug, getSiteUrl } from "src/helpers/url"
+import { getIdFromParam, getProducerPath, getProductPath, getProductSlug, getSiteUrl } from "src/helpers/url"
 import Layout from "src/layout"
 import { ProductEncoded, ProductSchema } from "src/models/Product"
 import ErrorPage from "src/pages/_error"
 import { SlotSchemaFirestore } from "src/pages/compte/producteur/annonce"
-import type { Producer, Product } from "src/types/model"
+import type { Producer, Product, PublicProducer } from "src/types/model"
 
 const Wrapper = styled.div`
   margin: 0 auto;
@@ -206,7 +207,7 @@ interface Params extends ParsedUrlQuery {
 
 interface Props {
   product: ProductEncoded | null
-  producer: Producer | null
+  producer: PublicProducer | null
   otherProducts?: ProductEncoded[]
   // annonce en ligne au moment où la page a été générée (régénérée toutes les ISR_REVALIDATE secondes)
   active?: boolean
@@ -332,7 +333,7 @@ const ProductPage = ({ product, producer, otherProducts, active }: Props) => {
           <ProducerBox>
             <div>
               <ProducerTitle>
-                <Link href={`/producteur/${producer.objectID}`}>{producer.name}</Link>
+                <Link href={getProducerPath(producer)}>{producer.name}</Link>
               </ProducerTitle>
 
               <Label>Email</Label>
@@ -373,7 +374,7 @@ const ProductPage = ({ product, producer, otherProducts, active }: Props) => {
 
 export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) => {
   const { id: param } = params as Params
-  const id = getProductIdFromParam(param)
+  const id = getIdFromParam(param)
   if (!id) {
     return { notFound: true }
   }
@@ -404,7 +405,7 @@ export const getStaticProps: GetStaticProps<Props, Params> = async ({ params }) 
   const now = Date.now()
   const props: Props = {
     product: Sc.encodeSync(ProductSchema)(product),
-    producer,
+    producer: toPublicProducer(producer),
     active: isProductActive(product.expires, now),
   }
 

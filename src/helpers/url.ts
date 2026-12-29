@@ -1,3 +1,5 @@
+import { getCityFromAddress } from "src/helpers/text"
+
 export const queryString = (query: Record<string, string>) =>
   Object.keys(query)
     .map((key) => `${key}=${encodeURIComponent(query[key])}`)
@@ -30,5 +32,14 @@ export const getProductSlug = ({ objectID, title, city }: ProductSlugSource) =>
 
 export const getProductPath = (product: ProductSlugSource) => `/annonce/${getProductSlug(product)}`
 
-// Identifiant d'une annonce depuis son adresse : le dernier segment, ou l'ancienne adresse (identifiant seul) telle quelle
-export const getProductIdFromParam = (param: string) => param.slice(param.lastIndexOf("-") + 1)
+// Adresse canonique d'un producteur : nom et ville lisibles, l'identifiant de son compte en dernier
+type ProducerSlugSource = { objectID: string; name?: string | null; address?: string | null }
+
+export const getProducerSlug = ({ objectID, name, address }: ProducerSlugSource) =>
+  [slugify(name), slugify(getCityFromAddress(address)), objectID].filter(Boolean).join("-")
+
+export const getProducerPath = (producer: ProducerSlugSource) => `/producteur/${getProducerSlug(producer)}`
+
+// Identifiant d'une annonce ou d'un producteur depuis son adresse : le dernier segment, ou l'ancienne adresse
+// (identifiant seul) telle quelle
+export const getIdFromParam = (param: string) => param.slice(param.lastIndexOf("-") + 1)

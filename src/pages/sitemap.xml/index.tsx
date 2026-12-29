@@ -5,7 +5,7 @@ import { getHelpHref, HELP_TOPICS } from "src/constants/aide"
 import { DEPARTMENTS, getDepartmentPath, getProductDepartmentCode } from "src/constants/regions"
 import { firestore, getObject } from "src/helpers-api/firebase"
 import { isProductActive } from "src/helpers/date"
-import { getProductPath, getSiteUrl } from "src/helpers/url"
+import { getProducerPath, getProductPath, getSiteUrl } from "src/helpers/url"
 import type { Producer, Product } from "src/types/model"
 
 export const getServerSideProps: GetServerSideProps = async (ctx) => {
@@ -78,7 +78,7 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
       return
     }
     fields.push({
-      loc: URL + "/producteur/" + doc.id,
+      loc: URL + getProducerPath({ objectID: doc.id, name: producer.name, address: producer.address }),
       changefreq: "daily",
       lastmod: new Date(producer.updated || producer.created).toISOString(),
       priority: 0.8,
